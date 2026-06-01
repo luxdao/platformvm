@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package network
@@ -15,10 +15,10 @@ import (
 
 	"github.com/luxfi/ids"
 	"github.com/luxfi/metric"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/txs/mempool"
 	"github.com/luxfi/p2p"
 	"github.com/luxfi/p2p/gossip"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/vm/txs/mempool"
 	"github.com/luxfi/warp"
 )
 

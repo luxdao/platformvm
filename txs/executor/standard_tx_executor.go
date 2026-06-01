@@ -1,36 +1,37 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/luxfi/log"
 
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/math"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/signer"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/txs/fee"
-	"github.com/luxfi/platformvm/warp"
-	"github.com/luxfi/platformvm/warp/message"
-	"github.com/luxfi/platformvm/warp/payload"
 	"github.com/luxfi/vm/chains/atomic"
-	"github.com/luxfi/vm/components/gas"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/node/vms/components/gas"
+	"github.com/luxfi/node/vms/components/verify"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs/fee"
+	"github.com/luxfi/node/vms/platformvm/warp"
+	"github.com/luxfi/node/vms/platformvm/warp/message"
+	"github.com/luxfi/node/vms/platformvm/warp/payload"
+	"github.com/luxfi/math"
+	"github.com/luxfi/node/vms/platformvm/signer"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
-// TODO: Before Etna, ensure that the maximum number of expiries to track is
-// limited to a reasonable number by this window.
+// RegisterL1ValidatorTxExpiryWindow bounds the maximum number of tracked
+// expiries. The window is 1 day, which limits expiry set size.
 const (
 	second                            = 1
 	minute                            = 60 * second
@@ -44,9 +45,9 @@ var (
 
 	errEmptyNodeID                     = errors.New("validator nodeID cannot be empty")
 	errMaxStakeDurationTooLarge        = errors.New("max stake duration must be less than or equal to the global max stake duration")
-	errMissingStartTimePreDurango      = errors.New("staker transactions must have a StartTime pre-Durango")
-	errEtnaUpgradeNotActive            = errors.New("attempting to use an Etna-upgrade feature prior to activation")
-	errTransformChainTxPostEtna        = errors.New("TransformChainTx is not permitted post-Etna")
+	errStakerStartTimeMissing      = errors.New("staker transactions must have a StartTime")
+	errL1FeatureNotActive            = errors.New("L1 validator feature not active")
+	errTransformChainTxNotPermitted        = errors.New("TransformChainTx is not permitted")
 	errMaxNumActiveValidators          = errors.New("already at the max number of active validators")
 	errCouldNotLoadChainToL1Conversion = errors.New("could not load chain conversion")
 	errWrongWarpMessageSourceChainID   = errors.New("wrong warp message source chain ID")
@@ -134,7 +135,7 @@ func (e *standardTxExecutor) AddValidatorTx(tx *txs.AddValidatorTx) error {
 	lux.Consume(e.state, tx.Ins)
 	lux.Produce(e.state, txID, tx.Outs)
 
-	if e.backend.Config.PartialSyncPrimaryNetwork && tx.Validator.NodeID == e.backend.Ctx.NodeID {
+	if e.backend.Config.PartialSyncPrimaryNetwork && tx.Validator.NodeID == e.backend.Runtime.NodeID {
 		e.backend.Log.Warn("verified transaction that would cause this node to become unhealthy",
 			log.String("reason", "primary network is not being fully synced"),
 			log.Stringer("txID", txID),
@@ -188,15 +189,11 @@ func (e *standardTxExecutor) AddDelegatorTx(tx *txs.AddDelegatorTx) error {
 }
 
 func (e *standardTxExecutor) CreateChainTx(tx *txs.CreateChainTx) error {
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		isDurangoActive  = e.backend.Config.UpgradeConfig.IsDurangoActivated(currentTimestamp)
-	)
-	if err := lux.VerifyMemoFieldLength(tx.Memo, isDurangoActive); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -205,7 +202,7 @@ func (e *standardTxExecutor) CreateChainTx(tx *txs.CreateChainTx) error {
 		return fmt.Errorf("chain name %q is already taken", tx.BlockchainName)
 	}
 
-	baseTxCreds, err := verifyPoAChainAuthorization(e.backend.Fx, e.state, e.tx, tx.ValidateNetworkID, tx.ChainAuth)
+	baseTxCreds, err := verifyPoAChainAuthorization(e.backend.Fx, e.state, e.tx, tx.ChainID, tx.ChainAuth)
 	if err != nil {
 		return err
 	}
@@ -222,7 +219,7 @@ func (e *standardTxExecutor) CreateChainTx(tx *txs.CreateChainTx) error {
 		tx.Outs,
 		baseTxCreds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return err
@@ -247,15 +244,11 @@ func (e *standardTxExecutor) CreateChainTx(tx *txs.CreateChainTx) error {
 
 func (e *standardTxExecutor) CreateNetworkTx(tx *txs.CreateNetworkTx) error {
 	// Make sure this transaction is well formed.
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		isDurangoActive  = e.backend.Config.UpgradeConfig.IsDurangoActivated(currentTimestamp)
-	)
-	if err := lux.VerifyMemoFieldLength(tx.Memo, isDurangoActive); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -271,7 +264,7 @@ func (e *standardTxExecutor) CreateNetworkTx(tx *txs.CreateNetworkTx) error {
 		tx.Outs,
 		e.tx.Creds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return err
@@ -290,15 +283,11 @@ func (e *standardTxExecutor) CreateNetworkTx(tx *txs.CreateNetworkTx) error {
 }
 
 func (e *standardTxExecutor) ImportTx(tx *txs.ImportTx) error {
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		isDurangoActive  = e.backend.Config.UpgradeConfig.IsDurangoActivated(currentTimestamp)
-	)
-	if err := lux.VerifyMemoFieldLength(tx.Memo, isDurangoActive); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -315,13 +304,12 @@ func (e *standardTxExecutor) ImportTx(tx *txs.ImportTx) error {
 	// network chains are not guaranteed to be up-to-date.
 	var allUTXOBytes [][]byte
 	if e.backend.Bootstrapped.Get() && !e.backend.Config.PartialSyncPrimaryNetwork {
-		// TODO: Restore SameNet check once ChainContext types are aligned
-		// if err := verify.SameNet(context.TODO(), e.backend.Ctx, tx.SourceChain); err != nil {
-		// 	return err
-		// }
+		if err := verify.SameChain(context.TODO(), e.backend.Runtime, tx.SourceChain); err != nil {
+			return err
+		}
 
-		if e.backend.Ctx.SharedMemory != nil {
-			if sm, ok := e.backend.Ctx.SharedMemory.(atomic.SharedMemory); ok {
+		if e.backend.Runtime.SharedMemory != nil {
+			if sm, ok := e.backend.Runtime.SharedMemory.(atomic.SharedMemory); ok {
 				var err error
 				allUTXOBytes, err = sm.Get(tx.SourceChain, utxoIDs)
 				if err != nil {
@@ -362,7 +350,7 @@ func (e *standardTxExecutor) ImportTx(tx *txs.ImportTx) error {
 			tx.Outs,
 			e.tx.Creds,
 			map[ids.ID]uint64{
-				e.backend.Ctx.XAssetID: fee,
+				e.backend.Runtime.UTXOAssetID: fee,
 			},
 		); err != nil {
 			return err
@@ -388,15 +376,11 @@ func (e *standardTxExecutor) ImportTx(tx *txs.ImportTx) error {
 }
 
 func (e *standardTxExecutor) ExportTx(tx *txs.ExportTx) error {
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		isDurangoActive  = e.backend.Config.UpgradeConfig.IsDurangoActivated(currentTimestamp)
-	)
-	if err := lux.VerifyMemoFieldLength(tx.Memo, isDurangoActive); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -405,10 +389,9 @@ func (e *standardTxExecutor) ExportTx(tx *txs.ExportTx) error {
 	copy(outs[len(tx.Outs):], tx.ExportedOutputs)
 
 	if e.backend.Bootstrapped.Get() {
-		// TODO: Fix ChainContext type mismatch
-		// if err := verify.SameNet(context.TODO(), e.backend.Ctx, tx.DestinationChain); err != nil {
-		// 	return err
-		// }
+		if err := verify.SameChain(context.TODO(), e.backend.Runtime, tx.DestinationChain); err != nil {
+			return err
+		}
 	}
 
 	// Verify the flowcheck
@@ -423,7 +406,7 @@ func (e *standardTxExecutor) ExportTx(tx *txs.ExportTx) error {
 		outs,
 		e.tx.Creds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return fmt.Errorf("failed verifySpend: %w", err)
@@ -505,65 +488,11 @@ func (e *standardTxExecutor) RemoveChainValidatorTx(tx *txs.RemoveChainValidator
 	return nil
 }
 
-func (e *standardTxExecutor) TransformChainTx(tx *txs.TransformChainTx) error {
-	currentTimestamp := e.state.GetTimestamp()
-	if e.backend.Config.UpgradeConfig.IsEtnaActivated(currentTimestamp) {
-		return errTransformChainTxPostEtna
-	}
-
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
-		return err
-	}
-
-	isDurangoActive := e.backend.Config.UpgradeConfig.IsDurangoActivated(currentTimestamp)
-	if err := lux.VerifyMemoFieldLength(tx.Memo, isDurangoActive); err != nil {
-		return err
-	}
-
-	// Note: math.MaxInt32 * time.Second < math.MaxInt64 - so this can never
-	// overflow.
-	if time.Duration(tx.MaxStakeDuration)*time.Second > e.backend.Config.MaxStakeDuration {
-		return errMaxStakeDurationTooLarge
-	}
-
-	baseTxCreds, err := verifyPoAChainAuthorization(e.backend.Fx, e.state, e.tx, tx.Chain, tx.ChainAuth)
-	if err != nil {
-		return err
-	}
-
-	// Verify the flowcheck
-	fee, err := e.feeCalculator.CalculateFee(tx)
-	if err != nil {
-		return err
-	}
-	totalRewardAmount := tx.MaximumSupply - tx.InitialSupply
-	if err := e.backend.FlowChecker.VerifySpend(
-		tx,
-		e.state,
-		tx.Ins,
-		tx.Outs,
-		baseTxCreds,
-		// Invariant: [tx.AssetID != e.XAssetID]. This prevents the first
-		//            entry in this map literal from being overwritten by the
-		//            second entry.
-		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
-			tx.AssetID:             totalRewardAmount,
-		},
-	); err != nil {
-		return err
-	}
-
-	txID := e.tx.ID()
-
-	// Consume the UTXOS
-	lux.Consume(e.state, tx.Ins)
-	// Produce the UTXOS
-	lux.Produce(e.state, txID, tx.Outs)
-	// Transform the new chain in the database
-	e.state.AddNetTransformation(e.tx)
-	e.state.SetCurrentSupply(tx.Chain, tx.InitialSupply)
-	return nil
+func (e *standardTxExecutor) TransformChainTx(*txs.TransformChainTx) error {
+	// TransformChainTx is permanently rejected: it has no role under
+	// activate-all-implicitly. Any historical TransformChainTx in genesis is
+	// already applied; live submissions are always refused.
+	return errTransformChainTxNotPermitted
 }
 
 func (e *standardTxExecutor) AddPermissionlessValidatorTx(tx *txs.AddPermissionlessValidatorTx) error {
@@ -587,7 +516,7 @@ func (e *standardTxExecutor) AddPermissionlessValidatorTx(tx *txs.AddPermissionl
 
 	if e.backend.Config.PartialSyncPrimaryNetwork &&
 		tx.Chain == constants.PrimaryNetworkID &&
-		tx.Validator.NodeID == e.backend.Ctx.NodeID {
+		tx.Validator.NodeID == e.backend.Runtime.NodeID {
 		e.backend.Log.Warn("verified transaction that would cause this node to become unhealthy",
 			log.String("reason", "primary network is not being fully synced"),
 			log.Stringer("txID", txID),
@@ -645,20 +574,12 @@ func (e *standardTxExecutor) TransferChainOwnershipTx(tx *txs.TransferChainOwner
 }
 
 func (e *standardTxExecutor) BaseTx(tx *txs.BaseTx) error {
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		upgrades         = e.backend.Config.UpgradeConfig
-	)
-	if !upgrades.IsDurangoActivated(currentTimestamp) {
-		return ErrDurangoUpgradeNotActive
-	}
-
 	// Verify the tx is well-formed
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	if err := lux.VerifyMemoFieldLength(tx.Memo, true /*=isDurangoActive*/); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -674,7 +595,7 @@ func (e *standardTxExecutor) BaseTx(tx *txs.BaseTx) error {
 		tx.Outs,
 		e.tx.Creds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return err
@@ -688,20 +609,41 @@ func (e *standardTxExecutor) BaseTx(tx *txs.BaseTx) error {
 	return nil
 }
 
-func (e *standardTxExecutor) ConvertChainToL1Tx(tx *txs.ConvertChainToL1Tx) error {
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		upgrades         = e.backend.Config.UpgradeConfig
-	)
-	if !upgrades.IsEtnaActivated(currentTimestamp) {
-		return errEtnaUpgradeNotActive
-	}
+// CreateSovereignL1Tx executes a sovereign-L1 launch — atomically
+// registers a new network, seeds its genesis validator set, registers
+// every chain in tx.Chains, and records the on-chain validator-manager
+// contract as the L1's authority. Replaces what is today the 4-step
+// CreateNetworkTx + AddChainValidatorTx + CreateChainTx + ConvertNetworkToL1Tx
+// flow. After commit, the primary network has a permanent record of
+// the L1 but does NOT track-chains or validate its blocks.
+//
+// TODO(sovereign-l1): full executor body lands in a follow-up PR.
+// Outline of the steps the body needs:
+//   - SyntacticVerify (already does this via tx.Visit pipeline)
+//   - VerifyMemoFieldLength
+//   - VerifyAndApplyInputs (Owner sigs, UTXO consumption)
+//   - Derive new networkID from tx hash
+//   - Reject if derivedNetworkID == constants.PrimaryNetworkID
+//   - Seed validator-manager state with tx.Validators
+//   - Register tx.Chains[i] for each i (VMID + genesis blob, parent
+//     network = derivedNetworkID)
+//   - Record (tx.Chains[tx.ManagerChainIdx], tx.ManagerAddress) as
+//     the validator authority for the new L1
+//   - Charge fee via feeCalculator.CalculateFee(tx)
+//   - Produce change UTXOs
+//   - Emit on-chain event so warp-aware validators learn of the L1
+func (e *standardTxExecutor) CreateSovereignL1Tx(tx *txs.CreateSovereignL1Tx) error {
+	return fmt.Errorf("CreateSovereignL1Tx executor: not yet implemented (follow-up PR)")
+}
 
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+func (e *standardTxExecutor) ConvertNetworkToL1Tx(tx *txs.ConvertNetworkToL1Tx) error {
+	currentTimestamp := e.state.GetTimestamp()
+
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	if err := lux.VerifyMemoFieldLength(tx.Memo, true /*=isDurangoActive*/); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -787,7 +729,7 @@ func (e *standardTxExecutor) ConvertChainToL1Tx(tx *txs.ConvertChainToL1Tx) erro
 		tx.Outs,
 		baseTxCreds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return err
@@ -817,19 +759,13 @@ func (e *standardTxExecutor) ConvertChainToL1Tx(tx *txs.ConvertChainToL1Tx) erro
 }
 
 func (e *standardTxExecutor) RegisterL1ValidatorTx(tx *txs.RegisterL1ValidatorTx) error {
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		upgrades         = e.backend.Config.UpgradeConfig
-	)
-	if !upgrades.IsEtnaActivated(currentTimestamp) {
-		return errEtnaUpgradeNotActive
-	}
+	currentTimestamp := e.state.GetTimestamp()
 
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	if err := lux.VerifyMemoFieldLength(tx.Memo, true /*=isDurangoActive*/); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -850,7 +786,7 @@ func (e *standardTxExecutor) RegisterL1ValidatorTx(tx *txs.RegisterL1ValidatorTx
 		tx.Outs,
 		e.tx.Creds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return err
@@ -969,19 +905,11 @@ func (e *standardTxExecutor) RegisterL1ValidatorTx(tx *txs.RegisterL1ValidatorTx
 }
 
 func (e *standardTxExecutor) SetL1ValidatorWeightTx(tx *txs.SetL1ValidatorWeightTx) error {
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		upgrades         = e.backend.Config.UpgradeConfig
-	)
-	if !upgrades.IsEtnaActivated(currentTimestamp) {
-		return errEtnaUpgradeNotActive
-	}
-
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	if err := lux.VerifyMemoFieldLength(tx.Memo, true /*=isDurangoActive*/); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -998,7 +926,7 @@ func (e *standardTxExecutor) SetL1ValidatorWeightTx(tx *txs.SetL1ValidatorWeight
 		tx.Outs,
 		e.tx.Creds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return err
@@ -1072,7 +1000,7 @@ func (e *standardTxExecutor) SetL1ValidatorWeightTx(tx *txs.SetL1ValidatorWeight
 					OutputIndex: uint32(len(tx.Outs)),
 				},
 				Asset: lux.Asset{
-					ID: e.backend.Ctx.XAssetID,
+					ID: e.backend.Runtime.UTXOAssetID,
 				},
 				Out: &secp256k1fx.TransferOutput{
 					Amt: remainingBalance,
@@ -1105,19 +1033,11 @@ func (e *standardTxExecutor) SetL1ValidatorWeightTx(tx *txs.SetL1ValidatorWeight
 }
 
 func (e *standardTxExecutor) IncreaseL1ValidatorBalanceTx(tx *txs.IncreaseL1ValidatorBalanceTx) error {
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		upgrades         = e.backend.Config.UpgradeConfig
-	)
-	if !upgrades.IsEtnaActivated(currentTimestamp) {
-		return errEtnaUpgradeNotActive
-	}
-
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	if err := lux.VerifyMemoFieldLength(tx.Memo, true /*=isDurangoActive*/); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -1139,7 +1059,7 @@ func (e *standardTxExecutor) IncreaseL1ValidatorBalanceTx(tx *txs.IncreaseL1Vali
 		tx.Outs,
 		e.tx.Creds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return err
@@ -1177,19 +1097,11 @@ func (e *standardTxExecutor) IncreaseL1ValidatorBalanceTx(tx *txs.IncreaseL1Vali
 }
 
 func (e *standardTxExecutor) DisableL1ValidatorTx(tx *txs.DisableL1ValidatorTx) error {
-	var (
-		currentTimestamp = e.state.GetTimestamp()
-		upgrades         = e.backend.Config.UpgradeConfig
-	)
-	if !upgrades.IsEtnaActivated(currentTimestamp) {
-		return errEtnaUpgradeNotActive
-	}
-
-	if err := e.tx.SyntacticVerify(e.backend.Ctx); err != nil {
+	if err := e.tx.SyntacticVerify(e.backend.Runtime); err != nil {
 		return err
 	}
 
-	if err := lux.VerifyMemoFieldLength(tx.Memo, true /*=isDurangoActive*/); err != nil {
+	if err := lux.VerifyMemoFieldLength(tx.Memo, true); err != nil {
 		return err
 	}
 
@@ -1229,7 +1141,7 @@ func (e *standardTxExecutor) DisableL1ValidatorTx(tx *txs.DisableL1ValidatorTx) 
 		tx.Outs,
 		baseTxCreds,
 		map[ids.ID]uint64{
-			e.backend.Ctx.XAssetID: fee,
+			e.backend.Runtime.UTXOAssetID: fee,
 		},
 	); err != nil {
 		return err
@@ -1267,7 +1179,7 @@ func (e *standardTxExecutor) DisableL1ValidatorTx(tx *txs.DisableL1ValidatorTx) 
 			OutputIndex: uint32(len(tx.Outs)),
 		},
 		Asset: lux.Asset{
-			ID: e.backend.Ctx.XAssetID,
+			ID: e.backend.Runtime.UTXOAssetID,
 		},
 		Out: &secp256k1fx.TransferOutput{
 			Amt: remainingBalance,
@@ -1293,46 +1205,35 @@ func (e *standardTxExecutor) putStaker(stakerTx txs.Staker) error {
 		err       error
 	)
 
-	if !e.backend.Config.UpgradeConfig.IsDurangoActivated(chainTime) {
-		// Pre-Durango, stakers set a future [StartTime] and are added to the
-		// pending staker set. They are promoted to the current staker set once
-		// the chain time reaches [StartTime].
-		scheduledStakerTx, ok := stakerTx.(txs.ScheduledStaker)
-		if !ok {
-			return fmt.Errorf("%w: %T", errMissingStartTimePreDurango, stakerTx)
-		}
-		staker, err = state.NewPendingStaker(txID, scheduledStakerTx)
-	} else {
-		// Only calculate the potentialReward for permissionless stakers.
-		// Recall that we only need to check if this is a permissioned
-		// validator as there are no permissioned delegators
-		var potentialReward uint64
-		if !stakerTx.CurrentPriority().IsPermissionedValidator() {
-			chainID := stakerTx.ChainID()
-			currentSupply, err := e.state.GetCurrentSupply(chainID)
-			if err != nil {
-				return err
-			}
-
-			rewards, err := GetRewardsCalculator(e.backend, e.state, chainID)
-			if err != nil {
-				return err
-			}
-
-			// Post-Durango, stakers are immediately added to the current staker
-			// set. Their [StartTime] is the current chain time.
-			stakeDuration := stakerTx.EndTime().Sub(chainTime)
-			potentialReward = rewards.Calculate(
-				stakeDuration,
-				stakerTx.Weight(),
-				currentSupply,
-			)
-
-			e.state.SetCurrentSupply(chainID, currentSupply+potentialReward)
+	// Only calculate the potentialReward for permissionless stakers.
+	// Recall that we only need to check if this is a permissioned
+	// validator as there are no permissioned delegators
+	var potentialReward uint64
+	if !stakerTx.CurrentPriority().IsPermissionedValidator() {
+		chainID := stakerTx.ChainID()
+		currentSupply, err := e.state.GetCurrentSupply(chainID)
+		if err != nil {
+			return err
 		}
 
-		staker, err = state.NewCurrentStaker(txID, stakerTx, chainTime, potentialReward)
+		rewards, err := GetRewardsCalculator(e.backend, e.state, chainID)
+		if err != nil {
+			return err
+		}
+
+		// Stakers are immediately added to the current staker set. Their
+		// [StartTime] is the current chain time.
+		stakeDuration := stakerTx.EndTime().Sub(chainTime)
+		potentialReward = rewards.Calculate(
+			stakeDuration,
+			stakerTx.Weight(),
+			currentSupply,
+		)
+
+		e.state.SetCurrentSupply(chainID, currentSupply+potentialReward)
 	}
+
+	staker, err = state.NewCurrentStaker(txID, stakerTx, chainTime, potentialReward)
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package network
@@ -11,16 +11,16 @@ import (
 	"github.com/luxfi/log"
 	"github.com/luxfi/metric"
 
-	"github.com/luxfi/cache"
-	validators "github.com/luxfi/consensus/validator"
+	validators "github.com/luxfi/validators"
 	"github.com/luxfi/ids"
+	"github.com/luxfi/node/cache"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/warp"
+	"github.com/luxfi/node/vms/txs/mempool"
 	"github.com/luxfi/p2p"
 	"github.com/luxfi/p2p/gossip"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/warp"
-	"github.com/luxfi/vm/txs/mempool"
 	extwarp "github.com/luxfi/warp"
 )
 
@@ -222,9 +222,9 @@ func (n *Network) PullGossip(ctx context.Context) {
 	gossip.Every(ctx, n.log, n.txPullGossiper, n.txPullGossipFrequency)
 }
 
-func (n *Network) AppGossip(ctx context.Context, nodeID ids.NodeID, msgBytes []byte) error {
+func (n *Network) Gossip(ctx context.Context, nodeID ids.NodeID, msgBytes []byte) error {
 	if n.partialSyncPrimaryNetwork {
-		n.log.Debug("dropping AppGossip message",
+		n.log.Debug("dropping Gossip message",
 			log.String("reason", "primary network is not being fully synced"),
 		)
 		return nil

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package warp
@@ -11,18 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	validators "github.com/luxfi/consensus/validator"
-	"github.com/luxfi/consensus/validator/validatorsmock"
+	validators "github.com/luxfi/validators"
+	"github.com/luxfi/validators/validatorsmock"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
 )
 
-var (
-	sourceChainID = ids.GenerateTestID()
-	netID         = ids.GenerateTestID()
-)
+var sourceChainID = ids.GenerateTestID()
 
 func getTestValidators() map[ids.NodeID]*validators.GetValidatorOutput {
 	return map[ids.NodeID]*validators.GetValidatorOutput{

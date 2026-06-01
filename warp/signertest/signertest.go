@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package signertest
@@ -11,7 +11,7 @@ import (
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/warp"
+	"github.com/luxfi/node/vms/platformvm/warp"
 )
 
 // SignerTests is a list of all signer tests
@@ -33,7 +33,7 @@ func TestWrongChainID(t *testing.T, s warp.Signer, _ bls.Signer, _ uint32, _ ids
 	require.NoError(err)
 
 	_, err = s.Sign(msg)
-	// TODO: require error to be ErrWrongSourceChainID
+	// Error type varies between local and gRPC signers; checking Error() suffices.
 	require.Error(err) //nolint:forbidigo // currently returns grpc errors too
 }
 
@@ -49,7 +49,7 @@ func TestWrongNetworkID(t *testing.T, s warp.Signer, _ bls.Signer, networkID uin
 	require.NoError(err)
 
 	_, err = s.Sign(msg)
-	// TODO: require error to be ErrWrongNetworkID
+	// Error type varies between local and gRPC signers; checking Error() suffices.
 	require.Error(err) //nolint:forbidigo // currently returns grpc errors too
 }
 

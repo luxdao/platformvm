@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package stakeable
@@ -6,8 +6,8 @@ package stakeable
 import (
 	"errors"
 
-	consensusctx "github.com/luxfi/consensus/context"
-	"github.com/luxfi/vm/components/lux"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/runtime"
 )
 
 var (
@@ -20,10 +20,10 @@ type LockOut struct {
 	lux.TransferableOut `serialize:"true" json:"output"`
 }
 
-func (s *LockOut) InitCtx(ctx *consensusctx.Context) {
+func (s *LockOut) InitRuntime(rt *runtime.Runtime) {
 	// Initialize the context for the underlying output if it supports it
-	if contextOutput, ok := s.TransferableOut.(interface{ InitCtx(*consensusctx.Context) }); ok {
-		contextOutput.InitCtx(ctx)
+	if contextOutput, ok := s.TransferableOut.(interface{ InitRuntime(*runtime.Runtime) }); ok {
+		contextOutput.InitRuntime(rt)
 	}
 }
 
@@ -57,4 +57,10 @@ func (s *LockIn) Verify() error {
 		return errNestedStakeableLocks
 	}
 	return s.TransferableIn.Verify()
+}
+
+func (s *LockIn) InitRuntime(rt *runtime.Runtime) {
+	if contextInput, ok := s.TransferableIn.(interface{ InitRuntime(*runtime.Runtime) }); ok {
+		contextInput.InitRuntime(rt)
+	}
 }

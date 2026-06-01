@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package validatorstest
@@ -6,7 +6,7 @@ package validatorstest
 import (
 	"testing"
 
-	vmvalidators "github.com/luxfi/platformvm/validators"
+	vmvalidators "github.com/luxfi/node/vms/platformvm/validators"
 )
 
 // TestManagerImplementsInterface verifies that the test manager

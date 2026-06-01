@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package utxo
@@ -6,15 +6,15 @@ package utxo
 import (
 	"fmt"
 
-	"github.com/luxfi/crypto/hash"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/stakeable"
-	"github.com/luxfi/platformvm/txs"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/components/verify"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
+	"github.com/luxfi/node/vms/platformvm/txs"
 	"github.com/luxfi/timer/mockable"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/components/verify"
+	hash "github.com/luxfi/crypto/hash"
+	"github.com/luxfi/math"
+	"github.com/luxfi/node/vms/platformvm/fx"
 )
 
 var _ Verifier = (*verifier)(nil)

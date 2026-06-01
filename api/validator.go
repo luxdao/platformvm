@@ -1,11 +1,11 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package api
 
 import (
 	"github.com/luxfi/ids"
-	"github.com/luxfi/utils/json"
+	"github.com/luxfi/node/utils/json"
 	"github.com/luxfi/vm/types"
 )
 

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
@@ -10,13 +10,13 @@ import (
 
 	"github.com/luxfi/database"
 	"github.com/luxfi/ids"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/components/verify"
+	"github.com/luxfi/node/vms/platformvm/reward"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs/fee"
 	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/reward"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/txs/fee"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/components/verify"
 )
 
 const (
@@ -38,8 +38,8 @@ var (
 	ErrShouldBePermissionlessStaker  = errors.New("expected permissionless staker")
 	ErrWrongTxType                   = errors.New("wrong transaction type")
 	ErrInvalidID                     = errors.New("invalid ID")
-	ErrProposedAddStakerTxAfterBanff = errors.New("staker transaction proposed after Banff")
-	ErrAdvanceTimeTxIssuedAfterBanff = errors.New("AdvanceTimeTx issued after Banff")
+	ErrProposedAddStakerTxNotPermitted = errors.New("staker transaction not permitted")
+	ErrAdvanceTimeTxNotPermitted = errors.New("AdvanceTimeTx not permitted")
 )
 
 // ProposalTx executes the proposal transaction [tx].
@@ -127,7 +127,11 @@ func (*proposalTxExecutor) BaseTx(*txs.BaseTx) error {
 	return ErrWrongTxType
 }
 
-func (*proposalTxExecutor) ConvertChainToL1Tx(*txs.ConvertChainToL1Tx) error {
+func (*proposalTxExecutor) ConvertNetworkToL1Tx(*txs.ConvertNetworkToL1Tx) error {
+	return ErrWrongTxType
+}
+
+func (*proposalTxExecutor) CreateSovereignL1Tx(*txs.CreateSovereignL1Tx) error {
 	return ErrWrongTxType
 }
 
@@ -147,185 +151,38 @@ func (*proposalTxExecutor) DisableL1ValidatorTx(*txs.DisableL1ValidatorTx) error
 	return ErrWrongTxType
 }
 
-func (e *proposalTxExecutor) AddValidatorTx(tx *txs.AddValidatorTx) error {
-	// AddValidatorTx is a proposal transaction until the Banff fork
-	// activation. Following the activation, AddValidatorTxs must be issued into
-	// StandardBlocks.
-	currentTimestamp := e.onCommitState.GetTimestamp()
-	if e.backend.Config.UpgradeConfig.IsBanffActivated(currentTimestamp) {
-		return fmt.Errorf(
-			"%w: timestamp (%s) >= Banff fork time (%s)",
-			ErrProposedAddStakerTxAfterBanff,
-			currentTimestamp,
-			e.backend.Config.UpgradeConfig.BanffTime,
-		)
-	}
-
-	onAbortOuts, err := verifyAddValidatorTx(
-		e.backend,
-		e.feeCalculator,
-		e.onCommitState,
-		e.tx,
-		tx,
-	)
-	if err != nil {
-		return err
-	}
-
-	txID := e.tx.ID()
-
-	// Set up the state if this tx is committed
-	// Consume the UTXOs
-	lux.Consume(e.onCommitState, tx.Ins)
-	// Produce the UTXOs
-	lux.Produce(e.onCommitState, txID, tx.Outs)
-
-	newStaker, err := state.NewPendingStaker(txID, tx)
-	if err != nil {
-		return err
-	}
-
-	if err := e.onCommitState.PutPendingValidator(newStaker); err != nil {
-		return err
-	}
-
-	// Set up the state if this tx is aborted
-	// Consume the UTXOs
-	lux.Consume(e.onAbortState, tx.Ins)
-	// Produce the UTXOs
-	lux.Produce(e.onAbortState, txID, onAbortOuts)
-	return nil
+func (*proposalTxExecutor) SlashValidatorTx(*txs.SlashValidatorTx) error {
+	return ErrWrongTxType
 }
 
-func (e *proposalTxExecutor) AddChainValidatorTx(tx *txs.AddChainValidatorTx) error {
-	// AddChainValidatorTx is a proposal transaction until the Banff fork
-	// activation. Following the activation, AddChainValidatorTxs must be
-	// issued into StandardBlocks.
-	currentTimestamp := e.onCommitState.GetTimestamp()
-	if e.backend.Config.UpgradeConfig.IsBanffActivated(currentTimestamp) {
-		return fmt.Errorf(
-			"%w: timestamp (%s) >= Banff fork time (%s)",
-			ErrProposedAddStakerTxAfterBanff,
-			currentTimestamp,
-			e.backend.Config.UpgradeConfig.BanffTime,
-		)
-	}
-
-	if err := verifyAddChainValidatorTx(
-		e.backend,
-		e.feeCalculator,
-		e.onCommitState,
-		e.tx,
-		tx,
-	); err != nil {
-		return err
-	}
-
-	txID := e.tx.ID()
-
-	// Set up the state if this tx is committed
-	// Consume the UTXOs
-	lux.Consume(e.onCommitState, tx.Ins)
-	// Produce the UTXOs
-	lux.Produce(e.onCommitState, txID, tx.Outs)
-
-	newStaker, err := state.NewPendingStaker(txID, tx)
-	if err != nil {
-		return err
-	}
-
-	if err := e.onCommitState.PutPendingValidator(newStaker); err != nil {
-		return err
-	}
-
-	// Set up the state if this tx is aborted
-	// Consume the UTXOs
-	lux.Consume(e.onAbortState, tx.Ins)
-	// Produce the UTXOs
-	lux.Produce(e.onAbortState, txID, tx.Outs)
-	return nil
+func (*proposalTxExecutor) CreateAssetTx(*txs.CreateAssetTx) error {
+	return ErrWrongTxType
 }
 
-func (e *proposalTxExecutor) AddDelegatorTx(tx *txs.AddDelegatorTx) error {
-	// AddDelegatorTx is a proposal transaction until the Banff fork
-	// activation. Following the activation, AddDelegatorTxs must be issued into
-	// StandardBlocks.
-	currentTimestamp := e.onCommitState.GetTimestamp()
-	if e.backend.Config.UpgradeConfig.IsBanffActivated(currentTimestamp) {
-		return fmt.Errorf(
-			"%w: timestamp (%s) >= Banff fork time (%s)",
-			ErrProposedAddStakerTxAfterBanff,
-			currentTimestamp,
-			e.backend.Config.UpgradeConfig.BanffTime,
-		)
-	}
-
-	onAbortOuts, err := verifyAddDelegatorTx(
-		e.backend,
-		e.feeCalculator,
-		e.onCommitState,
-		e.tx,
-		tx,
-	)
-	if err != nil {
-		return err
-	}
-
-	txID := e.tx.ID()
-
-	// Set up the state if this tx is committed
-	// Consume the UTXOs
-	lux.Consume(e.onCommitState, tx.Ins)
-	// Produce the UTXOs
-	lux.Produce(e.onCommitState, txID, tx.Outs)
-
-	newStaker, err := state.NewPendingStaker(txID, tx)
-	if err != nil {
-		return err
-	}
-
-	e.onCommitState.PutPendingDelegator(newStaker)
-
-	// Set up the state if this tx is aborted
-	// Consume the UTXOs
-	lux.Consume(e.onAbortState, tx.Ins)
-	// Produce the UTXOs
-	lux.Produce(e.onAbortState, txID, onAbortOuts)
-	return nil
+func (*proposalTxExecutor) OperationTx(*txs.OperationTx) error {
+	return ErrWrongTxType
 }
 
-func (e *proposalTxExecutor) AdvanceTimeTx(tx *txs.AdvanceTimeTx) error {
-	switch {
-	case tx == nil:
-		return txs.ErrNilTx
-	case len(e.tx.Creds) != 0:
-		return errWrongNumberOfCredentials
-	}
+func (*proposalTxExecutor) AddValidatorTx(*txs.AddValidatorTx) error {
+	// Proposal-style AddValidatorTx is permanently rejected; only standard
+	// blocks may carry staker txs.
+	return ErrProposedAddStakerTxNotPermitted
+}
 
-	// Validate [newChainTime]
-	newChainTime := tx.Timestamp()
-	if e.backend.Config.UpgradeConfig.IsBanffActivated(newChainTime) {
-		return fmt.Errorf(
-			"%w: proposed timestamp (%s) >= Banff fork time (%s)",
-			ErrAdvanceTimeTxIssuedAfterBanff,
-			newChainTime,
-			e.backend.Config.UpgradeConfig.BanffTime,
-		)
-	}
+func (*proposalTxExecutor) AddChainValidatorTx(*txs.AddChainValidatorTx) error {
+	// Proposal-style AddChainValidatorTx is permanently rejected; only standard
+	// blocks may carry staker txs.
+	return ErrProposedAddStakerTxNotPermitted
+}
 
-	now := e.backend.Clk.Time()
-	if err := VerifyNewChainTime(
-		e.backend.Config.ValidatorFeeConfig,
-		newChainTime,
-		now,
-		e.onCommitState,
-	); err != nil {
-		return err
-	}
+func (*proposalTxExecutor) AddDelegatorTx(*txs.AddDelegatorTx) error {
+	// Proposal-style AddDelegatorTx is permanently rejected; only standard
+	// blocks may carry staker txs.
+	return ErrProposedAddStakerTxNotPermitted
+}
 
-	// Note that state doesn't change if this proposal is aborted
-	_, err := AdvanceTimeTo(e.backend, e.onCommitState, newChainTime)
-	return err
+func (*proposalTxExecutor) AdvanceTimeTx(*txs.AdvanceTimeTx) error {
+	return ErrAdvanceTimeTxNotPermitted
 }
 
 func (e *proposalTxExecutor) RewardValidatorTx(tx *txs.RewardValidatorTx) error {
@@ -597,54 +454,27 @@ func (e *proposalTxExecutor) rewardDelegatorTx(uDelegatorTx txs.DelegatorTx, del
 		return nil
 	}
 
-	// Reward the delegatee here
-	if e.backend.Config.UpgradeConfig.IsCortinaActivated(validator.StartTime) {
-		previousDelegateeReward, err := e.onCommitState.GetDelegateeReward(
-			validator.ChainID,
-			validator.NodeID,
-		)
-		if err != nil {
-			return fmt.Errorf("failed to get delegatee reward: %w", err)
-		}
+	// deferred until the staking period ends, so accumulate it into the
+	// delegatee-reward ledger instead of emitting a UTXO here.
+	previousDelegateeReward, err := e.onCommitState.GetDelegateeReward(
+		validator.ChainID,
+		validator.NodeID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to get delegatee reward: %w", err)
+	}
 
-		// Invariant: The rewards calculator can never return a
-		//            [potentialReward] that would overflow the
-		//            accumulated rewards.
-		newDelegateeReward := previousDelegateeReward + delegateeReward
+	// Invariant: The rewards calculator can never return a
+	//            [potentialReward] that would overflow the
+	//            accumulated rewards.
+	newDelegateeReward := previousDelegateeReward + delegateeReward
 
-		// For any validators starting after [CortinaTime], we defer rewarding the
-		// [reward] until their staking period is over.
-		err = e.onCommitState.SetDelegateeReward(
-			validator.ChainID,
-			validator.NodeID,
-			newDelegateeReward,
-		)
-		if err != nil {
-			return fmt.Errorf("failed to update delegatee reward: %w", err)
-		}
-	} else {
-		// For any validators who started prior to [CortinaTime], we issue the
-		// [delegateeReward] immediately.
-		delegationRewardsOwner := vdrTx.DelegationRewardsOwner()
-		outIntf, err := e.backend.Fx.CreateOutput(delegateeReward, delegationRewardsOwner)
-		if err != nil {
-			return fmt.Errorf("failed to create output: %w", err)
-		}
-		out, ok := outIntf.(verify.State)
-		if !ok {
-			return ErrInvalidState
-		}
-		utxo := &lux.UTXO{
-			UTXOID: lux.UTXOID{
-				TxID:        txID,
-				OutputIndex: uint32(len(outputs) + len(stake) + utxosOffset),
-			},
-			Asset: stakeAsset,
-			Out:   out,
-		}
-
-		e.onCommitState.AddUTXO(utxo)
-		e.onCommitState.AddRewardUTXO(txID, utxo)
+	if err := e.onCommitState.SetDelegateeReward(
+		validator.ChainID,
+		validator.NodeID,
+		newDelegateeReward,
+	); err != nil {
+		return fmt.Errorf("failed to update delegatee reward: %w", err)
 	}
 	return nil
 }

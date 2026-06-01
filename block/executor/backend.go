@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
@@ -8,13 +8,13 @@ import (
 	"sync"
 	"time"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/block"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/vm/txs/mempool"
+	"github.com/luxfi/node/vms/platformvm/block"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/txs/mempool"
 )
 
 var errConflictingParentTxs = errors.New("block contains a transaction that conflicts with a transaction in a parent block")
@@ -36,7 +36,7 @@ type backend struct {
 	blkIDToStateLock sync.RWMutex // Protects concurrent access to blkIDToState
 	state            state.State
 
-	ctx *consensusctx.Context
+	rt *runtime.Runtime
 }
 
 // SharedMemory provides cross-chain atomic operations

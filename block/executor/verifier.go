@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
@@ -8,29 +8,28 @@ import (
 	"fmt"
 
 	"github.com/luxfi/ids"
-	"github.com/luxfi/math"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/block"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/metrics"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/status"
-	"github.com/luxfi/platformvm/txs"
-	txexecutor "github.com/luxfi/platformvm/txs/executor"
 	"github.com/luxfi/vm/chains/atomic"
+	"github.com/luxfi/node/vms/platformvm/block"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/metrics"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/status"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	txexecutor "github.com/luxfi/node/vms/platformvm/txs/executor"
+	"github.com/luxfi/math"
 
-	txfee "github.com/luxfi/platformvm/txs/fee"
-	validatorfee "github.com/luxfi/platformvm/validators/fee"
-	"github.com/luxfi/vm/components/gas"
+	"github.com/luxfi/node/vms/components/gas"
+	txfee "github.com/luxfi/node/vms/platformvm/txs/fee"
+	validatorfee "github.com/luxfi/node/vms/platformvm/validators/fee"
 )
 
 var (
 	_ block.Visitor = (*verifier)(nil)
 
 	ErrConflictingBlockTxs         = errors.New("block contains conflicting transactions")
-	ErrStandardBlockWithoutChanges = errors.New("BanffStandardBlock performs no state changes")
+	ErrStandardBlockWithoutChanges = errors.New("StandardBlock performs no state changes")
 
-	errApricotBlockIssuedAfterFork           = errors.New("apricot block issued after fork")
 	errIncorrectBlockHeight                  = errors.New("incorrect block height")
 	errOptionBlockTimestampNotMatchingParent = errors.New("option block proposed timestamp not matching parent block one")
 )
@@ -42,22 +41,22 @@ type verifier struct {
 	pChainHeight      uint64
 }
 
-func (v *verifier) BanffAbortBlock(b *block.BanffAbortBlock) error {
-	if err := v.banffOptionBlock(b); err != nil {
+func (v *verifier) AbortBlock(b *block.AbortBlock) error {
+	if err := v.optionBlock(b); err != nil {
 		return err
 	}
 	return v.abortBlock(b) // Must be the last validity check on the block
 }
 
-func (v *verifier) BanffCommitBlock(b *block.BanffCommitBlock) error {
-	if err := v.banffOptionBlock(b); err != nil {
+func (v *verifier) CommitBlock(b *block.CommitBlock) error {
+	if err := v.optionBlock(b); err != nil {
 		return err
 	}
 	return v.commitBlock(b) // Must be the last validity check on the block
 }
 
-func (v *verifier) BanffProposalBlock(b *block.BanffProposalBlock) error {
-	if err := v.banffNonOptionBlock(b); err != nil {
+func (v *verifier) ProposalBlock(b *block.ProposalBlock) error {
+	if err := v.nonOptionBlock(b); err != nil {
 		return err
 	}
 
@@ -108,8 +107,8 @@ func (v *verifier) BanffProposalBlock(b *block.BanffProposalBlock) error {
 	)
 }
 
-func (v *verifier) BanffStandardBlock(b *block.BanffStandardBlock) error {
-	if err := v.banffNonOptionBlock(b); err != nil {
+func (v *verifier) StandardBlock(b *block.StandardBlock) error {
+	if err := v.nonOptionBlock(b); err != nil {
 		return err
 	}
 
@@ -139,141 +138,14 @@ func (v *verifier) BanffStandardBlock(b *block.BanffStandardBlock) error {
 	)
 }
 
-func (v *verifier) ApricotAbortBlock(b *block.ApricotAbortBlock) error {
-	if err := v.apricotCommonBlock(b); err != nil {
-		return err
-	}
-	return v.abortBlock(b) // Must be the last validity check on the block
-}
-
-func (v *verifier) ApricotCommitBlock(b *block.ApricotCommitBlock) error {
-	if err := v.apricotCommonBlock(b); err != nil {
-		return err
-	}
-	return v.commitBlock(b) // Must be the last validity check on the block
-}
-
-func (v *verifier) ApricotProposalBlock(b *block.ApricotProposalBlock) error {
-	if err := v.apricotCommonBlock(b); err != nil {
-		return err
-	}
-
-	parentID := b.Parent()
-	onCommitState, err := state.NewDiff(parentID, v.backend)
-	if err != nil {
-		return err
-	}
-	onAbortState, err := state.NewDiff(parentID, v.backend)
-	if err != nil {
-		return err
-	}
-
-	feeCalculator := txfee.NewSimpleCalculator(0)
-	return v.proposalBlock( // Must be the last validity check on the block
-		b,
-		b.Tx,
-		nil,
-		0,
-		onCommitState,
-		onAbortState,
-		feeCalculator,
-		nil,
-		nil,
-		nil,
-	)
-}
-
-func (v *verifier) ApricotStandardBlock(b *block.ApricotStandardBlock) error {
-	if err := v.apricotCommonBlock(b); err != nil {
-		return err
-	}
-
-	parentID := b.Parent()
-	onAcceptState, err := state.NewDiff(parentID, v)
-	if err != nil {
-		return err
-	}
-
-	feeCalculator := txfee.NewSimpleCalculator(0)
-	return v.standardBlock( // Must be the last validity check on the block
-		b,
-		b.Transactions,
-		feeCalculator,
-		onAcceptState,
-		true,
-	)
-}
-
-func (v *verifier) ApricotAtomicBlock(b *block.ApricotAtomicBlock) error {
-	// We call [commonBlock] here rather than [apricotCommonBlock] because below
-	// this check we perform the more strict check that ApricotPhase5 isn't
-	// activated.
+func (v *verifier) optionBlock(b block.TimestampedBlock) error {
 	if err := v.commonBlock(b); err != nil {
 		return err
 	}
 
-	parentID := b.Parent()
-	currentTimestamp := v.getTimestamp(parentID)
-	cfg := v.txExecutorBackend.Config
-	if cfg.UpgradeConfig.IsApricotPhase5Activated(currentTimestamp) {
-		return fmt.Errorf(
-			"the chain timestamp (%d) is after the apricot phase 5 time (%d), hence atomic transactions should go through the standard block",
-			currentTimestamp.Unix(),
-			cfg.UpgradeConfig.ApricotPhase5Time.Unix(),
-		)
-	}
-
-	feeCalculator := txfee.NewSimpleCalculator(0)
-	onAcceptState, atomicInputs, atomicRequests, err := txexecutor.AtomicTx(
-		v.txExecutorBackend,
-		feeCalculator,
-		parentID,
-		v,
-		b.Tx,
-	)
-	if err != nil {
-		txID := b.Tx.ID()
-		v.MarkDropped(txID, err) // cache tx as dropped
-		return err
-	}
-
-	onAcceptState.AddTx(b.Tx, status.Committed)
-
-	if err := v.verifyUniqueInputs(parentID, atomicInputs); err != nil {
-		return err
-	}
-
-	v.Mempool.Remove(b.Tx)
-
-	blkID := b.ID()
-	v.setBlockState(blkID, &blockState{
-		statelessBlock: b,
-
-		onAcceptState: onAcceptState,
-
-		inputs:          atomicInputs,
-		timestamp:       onAcceptState.GetTimestamp(),
-		atomicRequests:  atomicRequests,
-		verifiedHeights: set.Of(v.pChainHeight),
-		metrics: calculateBlockMetrics(
-			v.txExecutorBackend.Config,
-			b,
-			onAcceptState,
-			0,
-		),
-	})
-	return nil
-}
-
-func (v *verifier) banffOptionBlock(b block.BanffBlock) error {
-	if err := v.commonBlock(b); err != nil {
-		return err
-	}
-
-	// Banff option blocks must be uniquely generated from the
-	// BanffProposalBlock. This means that the timestamp must be
-	// standardized to a specific value. Therefore, we require the timestamp to
-	// be equal to the parents timestamp.
+	// Option blocks must be uniquely generated from the parent ProposalBlock.
+	// This means that the timestamp must be standardized to the parent's
+	// timestamp.
 	parentID := b.Parent()
 	parentBlkTime := v.getTimestamp(parentID)
 	blkTime := b.Timestamp()
@@ -288,7 +160,7 @@ func (v *verifier) banffOptionBlock(b block.BanffBlock) error {
 	return nil
 }
 
-func (v *verifier) banffNonOptionBlock(b block.BanffBlock) error {
+func (v *verifier) nonOptionBlock(b block.TimestampedBlock) error {
 	if err := v.commonBlock(b); err != nil {
 		return err
 	}
@@ -307,23 +179,6 @@ func (v *verifier) banffNonOptionBlock(b block.BanffBlock) error {
 		now,
 		parentState,
 	)
-}
-
-func (v *verifier) apricotCommonBlock(b block.Block) error {
-	// We can use the parent timestamp here, because we are guaranteed that the
-	// parent was verified. Apricot blocks only update the timestamp with
-	// AdvanceTimeTxs. This means that this block's timestamp will be equal to
-	// the parent block's timestamp; unless this is a CommitBlock. In order for
-	// the timestamp of the CommitBlock to be after the Banff activation,
-	// the parent ApricotProposalBlock must include an AdvanceTimeTx with a
-	// timestamp after the Banff timestamp. This is verified not to occur
-	// during the verification of the ProposalBlock.
-	parentID := b.Parent()
-	timestamp := v.getTimestamp(parentID)
-	if v.txExecutorBackend.Config.UpgradeConfig.IsBanffActivated(timestamp) {
-		return fmt.Errorf("%w: timestamp = %s", errApricotBlockIssuedAfterFork, timestamp)
-	}
-	return v.commonBlock(b)
 }
 
 func (v *verifier) commonBlock(b block.Block) error {
@@ -448,8 +303,7 @@ func (v *verifier) proposalBlock(
 
 		inputs: inputs,
 		// It is safe to use [b.onAbortState] here because the timestamp will
-		// never be modified by an Apricot Abort block and the timestamp will
-		// always be the same as the Banff Proposal Block.
+		// never be modified by a legacy abort block and the timestamp will
 		timestamp:       onAbortState.GetTimestamp(),
 		atomicRequests:  atomicRequests,
 		verifiedHeights: set.Of(v.pChainHeight),
@@ -523,7 +377,7 @@ func (v *verifier) processStandardTxs(txs []*txs.Tx, feeCalculator txfee.Calcula
 ) {
 	// Complexity is limited first to avoid processing too large of a block.
 	var gasConsumed gas.Gas
-	if timestamp := diff.GetTimestamp(); v.txExecutorBackend.Config.UpgradeConfig.IsEtnaActivated(timestamp) {
+	{
 		var blockComplexity gas.Dimensions
 		for _, tx := range txs {
 			txComplexity, err := txfee.TxComplexity(tx.Unsigned)

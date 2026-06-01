@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package builder
@@ -14,45 +14,34 @@ import (
 
 	"github.com/luxfi/log"
 
-	consensuscore "github.com/luxfi/consensus/core"
-	validators "github.com/luxfi/consensus/validator"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/status"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/txs/fee"
+	"github.com/luxfi/node/vms/components/gas"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/status"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs/fee"
+	"github.com/luxfi/node/vms/txs/mempool"
 	"github.com/luxfi/timer/mockable"
-	"github.com/luxfi/vm/components/gas"
-	"github.com/luxfi/vm/txs/mempool"
+	validators "github.com/luxfi/validators"
+	vmcore "github.com/luxfi/vm"
 
-	consensusctx "github.com/luxfi/consensus/context"
-	chainblock "github.com/luxfi/consensus/engine/chain/block"
-	platformblock "github.com/luxfi/platformvm/block"
-	blockexecutor "github.com/luxfi/platformvm/block/executor"
-	txexecutor "github.com/luxfi/platformvm/txs/executor"
+	chain "github.com/luxfi/vm/chain"
+	platformblock "github.com/luxfi/node/vms/platformvm/block"
+	blockexecutor "github.com/luxfi/node/vms/platformvm/block/executor"
+	txexecutor "github.com/luxfi/node/vms/platformvm/txs/executor"
+	"github.com/luxfi/runtime"
 )
 
-// validatorStateAdapter adapts consensusctx.ValidatorState to validators.State
+// validatorStateAdapter adapts runtime.ValidatorState to validators.State
 type validatorStateAdapter struct {
-	state consensusctx.ValidatorState
+	state runtime.ValidatorState
 }
 
 func (a *validatorStateAdapter) GetValidatorSet(ctx context.Context, height uint64, netID ids.ID) (map[ids.NodeID]*validators.GetValidatorOutput, error) {
-	weights, err := a.state.GetValidatorSet(height, netID)
-	if err != nil {
-		return nil, err
-	}
-
-	result := make(map[ids.NodeID]*validators.GetValidatorOutput, len(weights))
-	for nodeID, weight := range weights {
-		result[nodeID] = &validators.GetValidatorOutput{
-			NodeID: nodeID,
-			Light:  weight,
-		}
-	}
-	return result, nil
+	// runtime.ValidatorState is now an alias to validators.State, so pass through directly
+	return a.state.GetValidatorSet(ctx, height, netID)
 }
 
 func (a *validatorStateAdapter) GetCurrentValidators(ctx context.Context, height uint64, netID ids.ID) (map[ids.NodeID]*validators.GetValidatorOutput, error) {
@@ -62,6 +51,18 @@ func (a *validatorStateAdapter) GetCurrentValidators(ctx context.Context, height
 
 func (a *validatorStateAdapter) GetCurrentHeight(ctx context.Context) (uint64, error) {
 	return a.state.GetCurrentHeight(ctx)
+}
+
+func (a *validatorStateAdapter) GetMinimumHeight(ctx context.Context) (uint64, error) {
+	return a.state.GetMinimumHeight(ctx)
+}
+
+func (a *validatorStateAdapter) GetChainID(netID ids.ID) (ids.ID, error) {
+	return a.state.GetChainID(netID)
+}
+
+func (a *validatorStateAdapter) GetNetworkID(chainID ids.ID) (ids.ID, error) {
+	return a.state.GetNetworkID(chainID)
 }
 
 func (a *validatorStateAdapter) GetWarpValidatorSet(ctx context.Context, height uint64, netID ids.ID) (*validators.WarpSet, error) {
@@ -134,10 +135,10 @@ type Builder interface {
 	mempool.Mempool[*txs.Tx]
 
 	// BuildBlock can be called to attempt to create a new block
-	BuildBlock(context.Context) (chainblock.Block, error)
+	BuildBlock(context.Context) (chain.Block, error)
 
-	// BuildBlockWithContext builds a block with context
-	BuildBlockWithContext(context.Context, *chainblock.Context) (chainblock.Block, error)
+	// BuildBlockWithRuntime builds a block with context
+	BuildBlockWithRuntime(context.Context, *runtime.Runtime) (chain.Block, error)
 
 	// Connected is called when a node connects
 	Connected(context.Context, ids.NodeID, interface{}) error
@@ -183,12 +184,12 @@ func (b *builder) Disconnected(ctx context.Context, nodeID ids.NodeID) error {
 	return nil
 }
 
-func (b *builder) WaitForEvent(ctx context.Context) (consensuscore.Message, error) {
-	logger := b.txExecutorBackend.Ctx.Log.(log.Logger)
+func (b *builder) WaitForEvent(ctx context.Context) (vmcore.Message, error) {
+	logger := b.txExecutorBackend.Runtime.Log.(log.Logger)
 	consecutiveErrors := 0
 	for {
 		if err := ctx.Err(); err != nil {
-			return consensuscore.Message{}, err
+			return vmcore.Message{}, err
 		}
 
 		duration, err := b.durationToSleep()
@@ -205,7 +206,7 @@ func (b *builder) WaitForEvent(ctx context.Context) (consensuscore.Message, erro
 			backoff := time.Duration(math.Min(float64(time.Second)*float64(consecutiveErrors*consecutiveErrors), float64(30*time.Second)))
 			select {
 			case <-ctx.Done():
-				return consensuscore.Message{}, ctx.Err()
+				return vmcore.Message{}, ctx.Err()
 			case <-time.After(backoff):
 				continue
 			}
@@ -214,7 +215,16 @@ func (b *builder) WaitForEvent(ctx context.Context) (consensuscore.Message, erro
 		if duration <= 0 {
 			logger.Debug("Skipping block build wait, next staker change is ready")
 			// The next staker change is ready to be performed.
-			return consensuscore.Message{Type: consensuscore.PendingTxs}, nil
+			// Sleep briefly to prevent tight loop when block building can't
+			// immediately process the staker change (e.g., consensus hasn't
+			// reached quorum yet). Without this, WaitForEvent returns
+			// immediately 70+/sec, flooding logs and crashing pods.
+			select {
+			case <-ctx.Done():
+				return vmcore.Message{}, ctx.Err()
+			case <-time.After(500 * time.Millisecond):
+			}
+			return vmcore.Message{Type: vmcore.PendingTxs}, nil
 		}
 
 		logger.Debug("Will wait until a transaction comes", log.Duration("maxWait", duration))
@@ -234,7 +244,7 @@ func (b *builder) WaitForEvent(ctx context.Context) (consensuscore.Message, erro
 		default:
 			// Error could have been due to the parent context being cancelled
 			// or another unexpected error.
-			return consensuscore.Message{}, err
+			return vmcore.Message{}, err
 		}
 	}
 }
@@ -265,20 +275,20 @@ func (b *builder) durationToSleep() (time.Duration, error) {
 	return nextStakerChangeTime.Sub(now), nil
 }
 
-func (b *builder) BuildBlock(ctx context.Context) (chainblock.Block, error) {
-	return b.BuildBlockWithContext(
+func (b *builder) BuildBlock(ctx context.Context) (chain.Block, error) {
+	return b.BuildBlockWithRuntime(
 		ctx,
-		&chainblock.Context{
+		&runtime.Runtime{
 			PChainHeight: 0,
 		},
 	)
 }
 
-func (b *builder) BuildBlockWithContext(
+func (b *builder) BuildBlockWithRuntime(
 	ctx context.Context,
-	blockContext *chainblock.Context,
-) (chainblock.Block, error) {
-	logger := b.txExecutorBackend.Ctx.Log.(log.Logger)
+	blockContext *runtime.Runtime,
+) (chain.Block, error) {
+	logger := b.txExecutorBackend.Runtime.Log.(log.Logger)
 	logger.Debug("starting to attempt to build a block")
 
 	// Get the block to build on top of and retrieve the new block's context.
@@ -290,7 +300,12 @@ func (b *builder) BuildBlockWithContext(
 	nextHeight := preferred.Height() + 1
 	preferredState, ok := b.blkManager.GetState(preferredID)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", state.ErrMissingParentState, preferredID)
+		// Fallback: preferred state may not be cached if accepted recently.
+		// Use last accepted state which is always committed.
+		preferredState, ok = b.blkManager.GetState(b.blkManager.LastAccepted())
+		if !ok {
+			return nil, fmt.Errorf("%w: %s", state.ErrMissingParentState, preferredID)
+		}
 	}
 
 	timestamp, timeWasCapped, err := state.NextBlockTime(
@@ -338,8 +353,8 @@ func (b *builder) PackAllBlockTxs() ([]*txs.Tx, error) {
 	// Type assert ValidatorState to get GetMinimumHeight method
 	// ValidatorState may be nil during initialization, use 0 as default
 	var recommendedPChainHeight uint64
-	if b.txExecutorBackend.Ctx.ValidatorState != nil {
-		validatorState := b.txExecutorBackend.Ctx.ValidatorState.(interface {
+	if b.txExecutorBackend.Runtime.ValidatorState != nil {
+		validatorState := b.txExecutorBackend.Runtime.ValidatorState.(interface {
 			GetMinimumHeight(context.Context) (uint64, error)
 		})
 		var err error
@@ -349,19 +364,6 @@ func (b *builder) PackAllBlockTxs() ([]*txs.Tx, error) {
 		}
 	}
 
-	if !b.txExecutorBackend.Config.UpgradeConfig.IsEtnaActivated(timestamp) {
-		return packDurangoBlockTxs(
-			context.TODO(),
-			preferredID,
-			preferredState,
-			b.Mempool,
-			b.txExecutorBackend,
-			b.blkManager,
-			timestamp,
-			recommendedPChainHeight,
-			math.MaxInt,
-		)
-	}
 	return packEtnaBlockTxs(
 		context.TODO(),
 		preferredID,
@@ -390,33 +392,19 @@ func buildBlock(
 		blockTxs []*txs.Tx
 		err      error
 	)
-	if builder.txExecutorBackend.Config.UpgradeConfig.IsEtnaActivated(timestamp) {
-		blockTxs, err = packEtnaBlockTxs(
-			ctx,
-			parentID,
-			parentState,
-			builder.Mempool,
-			builder.txExecutorBackend,
-			builder.blkManager,
-			timestamp,
-			pChainHeight,
-			0, // minCapacity is 0 as we want to honor the capacity in state.
-		)
-	} else {
-		blockTxs, err = packDurangoBlockTxs(
-			ctx,
-			parentID,
-			parentState,
-			builder.Mempool,
-			builder.txExecutorBackend,
-			builder.blkManager,
-			timestamp,
-			pChainHeight,
-			targetBlockSize,
-		)
-	}
+	blockTxs, err = packEtnaBlockTxs(
+		ctx,
+		parentID,
+		parentState,
+		builder.Mempool,
+		builder.txExecutorBackend,
+		builder.blkManager,
+		timestamp,
+		pChainHeight,
+		0, // minCapacity is 0 as we want to honor the capacity in state.
+	)
 	if err != nil {
-		logger := builder.txExecutorBackend.Ctx.Log.(log.Logger)
+		logger := builder.txExecutorBackend.Runtime.Log.(log.Logger)
 		logger.Warn("failed to pack block transactions: " + err.Error())
 		return nil, fmt.Errorf("failed to pack block txs: %w", err)
 	}
@@ -434,7 +422,7 @@ func buildBlock(
 			return nil, fmt.Errorf("could not build tx to reward staker: %w", err)
 		}
 
-		return platformblock.NewBanffProposalBlock(
+		return platformblock.NewProposalBlock(
 			timestamp,
 			parentID,
 			height,
@@ -450,82 +438,12 @@ func buildBlock(
 	}
 
 	// Issue a block with as many transactions as possible.
-	return platformblock.NewBanffStandardBlock(
+	return platformblock.NewStandardBlock(
 		timestamp,
 		parentID,
 		height,
 		blockTxs,
 	)
-}
-
-func packDurangoBlockTxs(
-	ctx context.Context,
-	parentID ids.ID,
-	parentState state.Chain,
-	mempool mempool.Mempool[*txs.Tx],
-	backend *txexecutor.Backend,
-	manager blockexecutor.Manager,
-	timestamp time.Time,
-	pChainHeight uint64,
-	remainingSize int,
-) ([]*txs.Tx, error) {
-	logger := backend.Ctx.Log.(log.Logger)
-	logger.Debug("packDurangoBlockTxs starting",
-		log.Time("timestamp", timestamp),
-		log.Uint64("pChainHeight", pChainHeight),
-	)
-	stateDiff, err := state.NewDiffOn(parentState)
-	if err != nil {
-		logger.Warn("packDurangoBlockTxs NewDiffOn failed: " + err.Error())
-		return nil, err
-	}
-	logger.Debug("packDurangoBlockTxs NewDiffOn succeeded")
-
-	if _, err := txexecutor.AdvanceTimeTo(backend, stateDiff, timestamp); err != nil {
-		logger.Warn("packDurangoBlockTxs AdvanceTimeTo failed: " + err.Error())
-		return nil, err
-	}
-	logger.Debug("packDurangoBlockTxs AdvanceTimeTo succeeded")
-
-	var (
-		blockTxs      []*txs.Tx
-		inputs        set.Set[ids.ID]
-		feeCalculator = state.PickFeeCalculator(backend.Config, stateDiff)
-	)
-	for {
-		tx, exists := mempool.Peek()
-		if !exists {
-			break
-		}
-		txSize := len(tx.Bytes())
-		if txSize > remainingSize {
-			break
-		}
-
-		shouldAdd, err := executeTx(
-			ctx,
-			parentID,
-			stateDiff,
-			mempool,
-			backend,
-			manager,
-			pChainHeight,
-			&inputs,
-			feeCalculator,
-			tx,
-		)
-		if err != nil {
-			return nil, err
-		}
-		if !shouldAdd {
-			continue
-		}
-
-		remainingSize -= txSize
-		blockTxs = append(blockTxs, tx)
-	}
-
-	return blockTxs, nil
 }
 
 func packEtnaBlockTxs(
@@ -558,7 +476,7 @@ func packEtnaBlockTxs(
 		feeCalculator   = state.PickFeeCalculator(backend.Config, stateDiff)
 	)
 
-	logger := backend.Ctx.Log.(log.Logger)
+	logger := backend.Runtime.Log.(log.Logger)
 	logger.Debug("starting to pack block txs",
 		log.Stringer("parentID", parentID),
 		log.Time("blockTimestamp", timestamp),
@@ -645,24 +563,24 @@ func executeTx(
 
 	// Invariant: [tx] has already been syntactically verified.
 
-	logger := backend.Ctx.Log.(log.Logger)
+	logger := backend.Runtime.Log.(log.Logger)
 	txID := tx.ID()
 
-	// Get validator state - handle both validators.State (from node) and consensusctx.ValidatorState (from tests)
+	// Get validator state - handle both validators.State (from node) and runtime.ValidatorState (from tests)
 	var stateAdapter validators.State
-	if vs, ok := backend.Ctx.ValidatorState.(validators.State); ok {
+	if vs, ok := backend.Runtime.ValidatorState.(validators.State); ok {
 		// Node provides validators.State directly
 		stateAdapter = vs
-	} else if vs, ok := backend.Ctx.ValidatorState.(consensusctx.ValidatorState); ok {
-		// Tests may provide consensusctx.ValidatorState, wrap it
+	} else if vs, ok := backend.Runtime.ValidatorState.(runtime.ValidatorState); ok {
+		// Tests may provide runtime.ValidatorState, wrap it
 		stateAdapter = &validatorStateAdapter{state: vs}
 	} else {
-		return false, fmt.Errorf("invalid validator state type: %T", backend.Ctx.ValidatorState)
+		return false, fmt.Errorf("invalid validator state type: %T", backend.Runtime.ValidatorState)
 	}
 
 	err := txexecutor.VerifyWarpMessages(
 		ctx,
-		backend.Ctx.NetworkID,
+		backend.Runtime.NetworkID,
 		stateAdapter,
 		pChainHeight,
 		tx.Unsigned,

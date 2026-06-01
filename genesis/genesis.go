@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package genesis
@@ -10,14 +10,14 @@ import (
 
 	"github.com/luxfi/address"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/signer"
-	"github.com/luxfi/platformvm/stakeable"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/txs/txheap"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs/txheap"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/math"
+	"github.com/luxfi/node/vms/platformvm/signer"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 // Note that since a Lux network has exactly one Platform Chain,
@@ -28,7 +28,7 @@ import (
 
 var (
 	errUTXOHasNoValue         = errors.New("genesis UTXO has no value")
-	errValidatorHasNoWeight   = errors.New("validator has not weight")
+	errValidatorHasZeroWeight   = errors.New("validator has zero weight")
 	errValidatorAlreadyExited = errors.New("validator would have already unstaked")
 	errStakeOverflow          = errors.New("validator stake exceeds limit")
 
@@ -51,18 +51,39 @@ type Genesis struct {
 	Message       string    `serialize:"true"`
 }
 
+// Parse deserializes a P-Chain genesis blob produced by either the
+// v0 (v1.23.x) or v1 (current) codec. Wire version is taken from the
+// 2-byte codec prefix; the matching codec.Manager entry is used to
+// unmarshal the outer Genesis struct, and embedded validator + chain
+// txs are bound to their original signedBytes via InitializeFromBytes
+// (NOT Initialize, which would re-marshal and rotate the TxID).
+//
+// TxID stability across the v0->v1 migration is preserved because:
+//   - v0 genesis blobs decode via the v0 slot map and embedded txs are
+//     re-bound at version 0; their hash(signedBytes) is identical to
+//     what the v1.23.x producer committed.
+//   - v1 genesis blobs decode via the v1 slot map; embedded txs are
+//     re-bound at version 1; bytes are deterministic so the result is
+//     byte-equal to what a v1 producer emits.
+//
+// Genesis blobs are typically produced fresh from the JSON config at
+// each bootstrap (see New + Bytes), so the path that matters for
+// mainnet/testnet is the v0 fallback: the originally-committed genesis
+// hash is what subsequent block headers chain back to, and that hash
+// is hash(v0 genesis bytes).
 func Parse(genesisBytes []byte) (*Genesis, error) {
 	gen := &Genesis{}
-	if _, err := Codec.Unmarshal(genesisBytes, gen); err != nil {
+	version, err := Codec.Unmarshal(genesisBytes, gen)
+	if err != nil {
 		return nil, err
 	}
 	for _, tx := range gen.Validators {
-		if err := tx.Initialize(txs.GenesisCodec); err != nil {
+		if err := tx.InitializeFromBytesAtVersion(txs.GenesisCodec, version); err != nil {
 			return nil, err
 		}
 	}
 	for _, tx := range gen.Chains {
-		if err := tx.Initialize(txs.GenesisCodec); err != nil {
+		if err := tx.InitializeFromBytesAtVersion(txs.GenesisCodec, version); err != nil {
 			return nil, err
 		}
 	}
@@ -149,7 +170,7 @@ func bech32ToID(addrStr string) (ids.ShortID, error) {
 }
 
 // New builds the genesis state of the P-Chain (and thereby the Lux network.)
-// [luxAssetID] is the ID of the LUX asset
+// [utxoAssetID] is the ID of the LUX asset
 // [networkID] is the ID of the network
 // [allocations] are the UTXOs on the Platform Chain that exist at genesis.
 // [validators] are the validators of the primary network at genesis.
@@ -158,7 +179,7 @@ func bech32ToID(addrStr string) (ids.ShortID, error) {
 // [initialSupply] is the initial supply of the LUX asset.
 // [message] is the message to be sent to the genesis UTXOs.
 func New(
-	luxAssetID ids.ID,
+	utxoAssetID ids.ID,
 	networkID uint32,
 	allocations []Allocation,
 	validators []PermissionlessValidator,
@@ -183,7 +204,7 @@ func New(
 				TxID:        ids.Empty,
 				OutputIndex: uint32(i),
 			},
-			Asset: lux.Asset{ID: luxAssetID},
+			Asset: lux.Asset{ID: utxoAssetID},
 			Out: &secp256k1fx.TransferOutput{
 				Amt: allocation.Amount,
 				OutputOwners: secp256k1fx.OutputOwners{
@@ -221,7 +242,7 @@ func New(
 			}
 
 			utxo := &lux.TransferableOutput{
-				Asset: lux.Asset{ID: luxAssetID},
+				Asset: lux.Asset{ID: utxoAssetID},
 				Out: &secp256k1fx.TransferOutput{
 					Amt: allocation.Amount,
 					OutputOwners: secp256k1fx.OutputOwners{
@@ -253,7 +274,7 @@ func New(
 		}
 
 		if weight == 0 {
-			return nil, errValidatorHasNoWeight
+			return nil, errValidatorHasZeroWeight
 		}
 		if vdr.EndTime <= time {
 			return nil, errValidatorAlreadyExited
@@ -271,6 +292,26 @@ func New(
 			owner.Addrs = append(owner.Addrs, addrID)
 		}
 		utils.Sort(owner.Addrs)
+
+		// When stakers have explicit weight but no staked allocations,
+		// synthesize a stake output so that AddValidatorTx/AddPermissionlessValidatorTx
+		// passes SyntacticVerify (which requires StakeOuts sum == Wght).
+		if len(stake) == 0 && weight > 0 {
+			stakeAddr := owner.Addrs[0]
+			stake = []*lux.TransferableOutput{
+				{
+					Asset: lux.Asset{ID: utxoAssetID},
+					Out: &secp256k1fx.TransferOutput{
+						Amt: weight,
+						OutputOwners: secp256k1fx.OutputOwners{
+							Locktime:  0,
+							Threshold: 1,
+							Addrs:     []ids.ShortID{stakeAddr},
+						},
+					},
+				},
+			}
+		}
 
 		delegationFee := vdr.ExactDelegationFee
 
@@ -322,12 +363,12 @@ func New(
 				NetworkID:    networkID,
 				BlockchainID: ids.Empty,
 			}},
-			ValidateNetworkID: chain.ChainID,
-			BlockchainName:    chain.Name,
-			VMID:              chain.VMID,
-			FxIDs:             chain.FxIDs,
-			GenesisData:       chain.GenesisData,
-			ChainAuth:         &secp256k1fx.Input{},
+			ChainID:        chain.ChainID,
+			BlockchainName: chain.Name,
+			VMID:           chain.VMID,
+			FxIDs:          chain.FxIDs,
+			GenesisData:    chain.GenesisData,
+			ChainAuth:      &secp256k1fx.Input{},
 		}}
 		if err := tx.Initialize(txs.GenesisCodec); err != nil {
 			return nil, err

@@ -1,24 +1,24 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
 
 import (
-	consensusctx "github.com/luxfi/consensus/context"
-	"github.com/luxfi/consensus/validator/uptime"
+	"github.com/luxfi/runtime"
+	"github.com/luxfi/validators/uptime"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/log"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/reward"
-	"github.com/luxfi/platformvm/utxo"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/reward"
+	"github.com/luxfi/node/vms/platformvm/utxo"
 	"github.com/luxfi/timer/mockable"
 	"github.com/luxfi/utils"
+	"github.com/luxfi/node/vms/platformvm/fx"
 )
 
 type Backend struct {
 	Config       *config.Internal
-	Ctx          *consensusctx.Context
+	Runtime      *runtime.Runtime
 	Clk          *mockable.Clock
 	Fx           fx.Fx
 	FlowChecker  utxo.Verifier

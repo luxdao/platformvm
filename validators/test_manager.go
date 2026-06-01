@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package validators
@@ -7,7 +7,7 @@ import (
 	"context"
 
 	consensusset "github.com/luxfi/consensus/utils/set"
-	validators "github.com/luxfi/consensus/validator"
+	validators "github.com/luxfi/validators"
 	"github.com/luxfi/ids"
 )
 
@@ -23,7 +23,11 @@ func (testManager) GetCurrentHeight(context.Context) (uint64, error) {
 	return 0, nil
 }
 
-func (testManager) GetNetID(context.Context, ids.ID) (ids.ID, error) {
+func (testManager) GetChainID(ids.ID) (ids.ID, error) {
+	return ids.Empty, nil
+}
+
+func (testManager) GetNetworkID(ids.ID) (ids.ID, error) {
 	return ids.Empty, nil
 }
 
@@ -93,8 +97,6 @@ func (testManager) NumValidators(ids.ID) int {
 
 // RegisterSetCallbackListener implements validators.Manager interface
 func (testManager) RegisterSetCallbackListener(ids.ID, validators.SetCallbackListener) {}
-
-// RegisterWeightCallbackListener removed - doesn't exist in consensus
 
 // GetValidators implements validators.Manager interface
 func (testManager) GetValidators(ids.ID) (validators.Set, error) {

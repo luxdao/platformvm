@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txstest
@@ -9,11 +9,11 @@ import (
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/sdk/wallet/chain/p/builder"
-	"github.com/luxfi/sdk/wallet/chain/p/signer"
-	"github.com/luxfi/vm/components/lux"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/wallet/chain/p/builder"
+	"github.com/luxfi/node/wallet/chain/p/signer"
+	"github.com/luxfi/node/vms/platformvm/fx"
 )
 
 var (

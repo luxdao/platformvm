@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 //go:build skip
@@ -12,12 +12,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	validators "github.com/luxfi/consensus/validator"
 	"github.com/luxfi/constants"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/genesis/genesistest"
+	"github.com/luxfi/node/vms/platformvm/genesis/genesistest"
 
-	pchainapi "github.com/luxfi/platformvm/api"
+	pchainapi "github.com/luxfi/node/vms/platformvm/api"
 )
 
 // TestGetAllValidatorsAt tests the GetAllValidatorsAt RPC endpoint
@@ -30,11 +28,11 @@ func TestGetAllValidatorsAt(t *testing.T) {
 	args := GetAllValidatorsAtArgs{}
 	response := GetAllValidatorsAtReply{}
 
-	service.vm.ctx.Lock.Lock()
+	service.vm.rt.Lock.Lock()
 	lastAccepted := service.vm.manager.LastAccepted()
 	lastAcceptedBlk, err := service.vm.manager.GetBlock(lastAccepted)
 	require.NoError(err)
-	service.vm.ctx.Lock.Unlock()
+	service.vm.rt.Lock.Unlock()
 
 	// Test at genesis height
 	args.Height = pchainapi.Height(lastAcceptedBlk.Height())

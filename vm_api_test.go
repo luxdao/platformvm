@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package platformvm
@@ -11,10 +11,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/cache/lru"
 	"github.com/luxfi/ids"
+	apitypes "github.com/luxfi/api/types"
+	"github.com/luxfi/node/cache/lru"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/vm/api"
 )
 
 // TestLazyHandlerWrapper tests that the lazy handler wrapper properly delays
@@ -94,7 +94,7 @@ func TestServiceNilVMCheck(t *testing.T) {
 
 	// Try to call GetHeight with nil VM
 	req := httptest.NewRequest(http.MethodPost, "/", nil)
-	var response api.GetHeightResponse
+	var response apitypes.GetHeightResponse
 	// This should panic because vm is nil, so we need to recover
 	defer func() {
 		if r := recover(); r != nil {

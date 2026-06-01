@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -11,18 +11,18 @@ import (
 	"github.com/luxfi/mock/gomock"
 	"github.com/stretchr/testify/require"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/bls/signer/localsigner"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/fx/fxmock"
-	"github.com/luxfi/platformvm/reward"
-	"github.com/luxfi/platformvm/signer"
-	"github.com/luxfi/platformvm/stakeable"
+	lux "github.com/luxfi/utxo"
+	luxmock "github.com/luxfi/utxo/luxmock"
+	"github.com/luxfi/node/vms/platformvm/fx/fxmock"
+	"github.com/luxfi/node/vms/platformvm/reward"
+	"github.com/luxfi/node/vms/platformvm/signer"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/components/lux/luxmock"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/utxo/secp256k1fx"
 	"github.com/luxfi/vm/types"
 
 	safemath "github.com/luxfi/math"
@@ -45,7 +45,7 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 	pop, err := signer.NewProofOfPossession(sk)
 	require.NoError(err)
 
-	luxAssetID, err := ids.FromString("d1Rdokz7Vq8H5aczkwgkiPCCa6JME7yT2xpqgWTfFKWYVsGbG")
+	utxoAssetID, err := ids.FromString("d1Rdokz7Vq8H5aczkwgkiPCCa6JME7yT2xpqgWTfFKWYVsGbG")
 	require.NoError(err)
 
 	customAssetID := ids.ID{
@@ -80,7 +80,7 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 							OutputIndex: 1,
 						},
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						In: &secp256k1fx.TransferInput{
 							Amt: 2 * constants.KiloLux,
@@ -104,7 +104,7 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 		StakeOuts: []*lux.TransferableOutput{
 			{
 				Asset: lux.Asset{
-					ID: luxAssetID,
+					ID: utxoAssetID,
 				},
 				Out: &secp256k1fx.TransferOutput{
 					Amt: 2 * constants.KiloLux,
@@ -137,19 +137,19 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 	lux.SortTransferableOutputs(simpleAddPrimaryTx.Outs, Codec)
 	lux.SortTransferableOutputs(simpleAddPrimaryTx.StakeOuts, Codec)
 	utils.Sort(simpleAddPrimaryTx.Ins)
-	ctx := &consensusctx.Context{
+	rt := &runtime.Runtime{
 		NetworkID: constants.MainnetID,
 
 		ChainID:  constants.PlatformChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	require.NoError(simpleAddPrimaryTx.SyntacticVerify(ctx))
+	require.NoError(simpleAddPrimaryTx.SyntacticVerify(rt))
 
 	expectedUnsignedSimpleAddPrimaryTxBytes := []byte{
 		// Codec version
-		0x00, 0x00,
-		// AddPermissionlessValidatorTx type ID
-		0x00, 0x00, 0x00, 0x19,
+		0x00, 0x01,
+		// AddPermissionlessValidatorTx type ID (post codec-collapse: 29)
+		0x00, 0x00, 0x00, 0x1d,
 		// Mainnet network ID
 		0x00, 0x00, 0x00, 0x01,
 		// P-chain blockchain ID (31 zeros + 'P')
@@ -199,8 +199,8 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-		// BLS PoP type ID
-		0x00, 0x00, 0x00, 0x1c,
+		// BLS PoP type ID (post codec-collapse: 32)
+		0x00, 0x00, 0x00, 0x20,
 		// BLS compressed public key
 		0xaf, 0xf4, 0xac, 0xb4, 0xc5, 0x43, 0x9b, 0x5d,
 		0x42, 0x6c, 0xad, 0xf9, 0xe9, 0x46, 0xd3, 0xa4,
@@ -285,7 +285,7 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 				Outs: []*lux.TransferableOutput{
 					{
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						Out: &secp256k1fx.TransferOutput{
 							Amt: 1,
@@ -300,7 +300,7 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 					},
 					{
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						Out: &stakeable.LockOut{
 							Locktime: 87654321,
@@ -340,7 +340,7 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 							OutputIndex: 1,
 						},
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						In: &secp256k1fx.TransferInput{
 							Amt: constants.MegaLux,
@@ -397,7 +397,7 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 		StakeOuts: []*lux.TransferableOutput{
 			{
 				Asset: lux.Asset{
-					ID: luxAssetID,
+					ID: utxoAssetID,
 				},
 				Out: &secp256k1fx.TransferOutput{
 					Amt: 2 * constants.KiloLux,
@@ -412,7 +412,7 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 			},
 			{
 				Asset: lux.Asset{
-					ID: luxAssetID,
+					ID: utxoAssetID,
 				},
 				Out: &stakeable.LockOut{
 					Locktime: 987654321,
@@ -441,19 +441,19 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 		},
 		DelegationShares: reward.PercentDenominator,
 	}
-	ctx = &consensusctx.Context{
+	rt = &runtime.Runtime{
 		NetworkID: constants.MainnetID,
 
 		ChainID:  constants.PlatformChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	require.NoError(complexAddPrimaryTx.SyntacticVerify(ctx))
+	require.NoError(complexAddPrimaryTx.SyntacticVerify(rt))
 
 	_ = []byte{ // expectedUnsignedComplexAddPrimaryTxBytes - not used since we skip exact byte comparison
 		// Codec version
-		0x00, 0x00,
-		// AddPermissionlessValidatorTx type ID
-		0x00, 0x00, 0x00, 0x19,
+		0x00, 0x01,
+		// AddPermissionlessValidatorTx type ID (post codec-collapse: 29)
+		0x00, 0x00, 0x00, 0x1d,
 		// Mainnet network ID
 		0x00, 0x00, 0x00, 0x01,
 		// P-chain blockchain ID (31 zeros + 'P')
@@ -617,8 +617,8 @@ func TestAddPermissionlessPrimaryValidator(t *testing.T) {
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-		// BLS PoP type ID
-		0x00, 0x00, 0x00, 0x1c,
+		// BLS PoP type ID (post codec-collapse: 32)
+		0x00, 0x00, 0x00, 0x20,
 		// BLS compressed public key
 		0xaf, 0xf4, 0xac, 0xb4, 0xc5, 0x43, 0x9b, 0x5d,
 		0x42, 0x6c, 0xad, 0xf9, 0xe9, 0x46, 0xd3, 0xa4,
@@ -719,7 +719,7 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 		0x44, 0x55, 0x66, 0x77,
 	}
 
-	luxAssetID, err := ids.FromString("d1Rdokz7Vq8H5aczkwgkiPCCa6JME7yT2xpqgWTfFKWYVsGbG")
+	utxoAssetID, err := ids.FromString("d1Rdokz7Vq8H5aczkwgkiPCCa6JME7yT2xpqgWTfFKWYVsGbG")
 	require.NoError(err)
 
 	customAssetID := ids.ID{
@@ -760,7 +760,7 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 							OutputIndex: 1,
 						},
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						In: &secp256k1fx.TransferInput{
 							Amt: constants.MilliLux,
@@ -832,19 +832,19 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 	lux.SortTransferableOutputs(simpleAddNetTx.Outs, Codec)
 	lux.SortTransferableOutputs(simpleAddNetTx.StakeOuts, Codec)
 	utils.Sort(simpleAddNetTx.Ins)
-	ctx := &consensusctx.Context{
+	rt := &runtime.Runtime{
 		NetworkID: constants.MainnetID,
 
 		ChainID:  constants.PlatformChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	require.NoError(simpleAddNetTx.SyntacticVerify(ctx))
+	require.NoError(simpleAddNetTx.SyntacticVerify(rt))
 
 	expectedUnsignedSimpleAddNetTxBytes := []byte{
 		// Codec version
-		0x00, 0x00,
-		// AddPermissionlessValidatorTx type ID
-		0x00, 0x00, 0x00, 0x19,
+		0x00, 0x01,
+		// AddPermissionlessValidatorTx type ID (post codec-collapse: 29)
+		0x00, 0x00, 0x00, 0x1d,
 		// Mainnet network ID
 		0x00, 0x00, 0x00, 0x01,
 		// P-chain blockchain ID (31 zeros + 'P')
@@ -910,13 +910,13 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x3a,
 		// Stake weight
 		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-		// NetID
+		// ChainID
 		0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
 		0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
 		0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28,
 		0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38,
-		// No signer type ID
-		0x00, 0x00, 0x00, 0x1b,
+		// No signer type ID (post codec-collapse: 31)
+		0x00, 0x00, 0x00, 0x1f,
 		// Number of locked outputs
 		0x00, 0x00, 0x00, 0x01,
 		// custom asset ID
@@ -978,7 +978,7 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 				Outs: []*lux.TransferableOutput{
 					{
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						Out: &secp256k1fx.TransferOutput{
 							Amt: 1,
@@ -993,7 +993,7 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 					},
 					{
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						Out: &stakeable.LockOut{
 							Locktime: 87654321,
@@ -1033,7 +1033,7 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 							OutputIndex: 1,
 						},
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						In: &secp256k1fx.TransferInput{
 							Amt: constants.MegaLux,
@@ -1134,19 +1134,19 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 		},
 		DelegationShares: reward.PercentDenominator,
 	}
-	ctx2 := &consensusctx.Context{
+	rt2 := &runtime.Runtime{
 		NetworkID: constants.MainnetID, // Must match tx.NetworkID for "P-lux1..." address encoding
 
 		ChainID:  constants.PlatformChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	require.NoError(complexAddNetTx.SyntacticVerify(ctx2))
+	require.NoError(complexAddNetTx.SyntacticVerify(rt2))
 
 	expectedUnsignedComplexAddNetTxBytes := []byte{
 		// Codec version
-		0x00, 0x00,
-		// AddPermissionlessValidatorTx type ID
-		0x00, 0x00, 0x00, 0x19,
+		0x00, 0x01,
+		// AddPermissionlessValidatorTx type ID (post codec-collapse: 29)
+		0x00, 0x00, 0x00, 0x1d,
 		// Mainnet network ID
 		0x00, 0x00, 0x00, 0x01,
 		// P-chain blockchain ID (31 zeros + 'P')
@@ -1310,8 +1310,8 @@ func TestAddPermissionlessNetValidator(t *testing.T) {
 		0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
 		0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28,
 		0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38,
-		// Empty signer type ID
-		0x00, 0x00, 0x00, 0x1b,
+		// Empty signer type ID (post codec-collapse: 31)
+		0x00, 0x00, 0x00, 0x1f,
 		// number of locked outputs
 		0x00, 0x00, 0x00, 0x02,
 		// custom asset ID
@@ -1393,7 +1393,7 @@ func TestAddPermissionlessValidatorTxSyntacticVerify(t *testing.T) {
 		chainID   = ids.GenerateTestID()
 	)
 
-	ctx := &consensusctx.Context{
+	rt := &runtime.Runtime{
 		NetworkID: networkID,
 
 		ChainID: chainID,
@@ -1840,7 +1840,7 @@ func TestAddPermissionlessValidatorTxSyntacticVerify(t *testing.T) {
 			ctrl := gomock.NewController(t)
 
 			tx := tt.txFunc(ctrl)
-			err := tx.SyntacticVerify(ctx)
+			err := tx.SyntacticVerify(rt)
 			require.ErrorIs(t, err, tt.err)
 		})
 	}

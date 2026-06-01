@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -8,14 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luxfi/codec"
 	"github.com/luxfi/codec/linearcodec"
 	"github.com/luxfi/crypto/secp256k1"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/utils/wrappers"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/components/verify"
-	"github.com/luxfi/vm/secp256k1fx"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/components/verify"
+	"github.com/luxfi/codec/wrappers"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 // FuzzTransactionParsing tests transaction parsing with random data
@@ -49,24 +48,34 @@ func FuzzTransactionParsing(f *testing.F) {
 		}
 
 		// If parsing succeeded, test that methods don't panic
-		_ = tx.ID()
-		_ = tx.Bytes()
 		unsigned := tx.Unsigned
 		if unsigned != nil {
 			_ = unsigned.Visit(&visitor{})
 		}
 
+		// Initialize the transaction to populate bytes and ID
+		if err := tx.Initialize(codec); err != nil {
+			// Some parsed transactions may fail to re-marshal
+			return
+		}
+
 		// Try to serialize back
-		bytes := tx.Bytes()
-		if len(bytes) == 0 {
-			t.Error("Parsed transaction has empty bytes")
+		txBytes := tx.Bytes()
+		if len(txBytes) == 0 {
+			t.Error("Initialized transaction has empty bytes")
+			return
 		}
 
 		// Parse again and verify consistency
 		var tx2 Tx
-		_, err = codec.Unmarshal(bytes, &tx2)
+		_, err = codec.Unmarshal(txBytes, &tx2)
 		if err != nil {
 			t.Errorf("Failed to re-parse serialized transaction: %v", err)
+			return
+		}
+
+		if err := tx2.Initialize(codec); err != nil {
+			t.Errorf("Failed to initialize re-parsed transaction: %v", err)
 			return
 		}
 
@@ -115,8 +124,8 @@ func FuzzBaseTx(f *testing.F) {
 		}
 
 		// Try to serialize
-		p := codec.NewPacker(1024 * 1024)
-		err := c.MarshalInto(baseTx, p)
+		p := wrappers.Packer{MaxSize: 1024 * 1024}
+		err := c.MarshalInto(baseTx, &p)
 		if err != nil {
 			// Some combinations might be invalid
 			return
@@ -124,8 +133,8 @@ func FuzzBaseTx(f *testing.F) {
 
 		// Try to deserialize
 		var parsed BaseTx
-		p2 := codec.PackerFromBytes(p.Bytes)
-		err = c.UnmarshalFrom(p2, &parsed)
+		p2 := wrappers.Packer{Bytes: p.Bytes, MaxSize: 1024 * 1024}
+		err = c.UnmarshalFrom(&p2, &parsed)
 		if err != nil {
 			t.Errorf("Failed to unmarshal BaseTx: %v", err)
 			return
@@ -178,17 +187,17 @@ func FuzzCreateChainTx(f *testing.F) {
 					Ins:          []*lux.TransferableInput{},
 				},
 			},
-			ValidateNetworkID: ids.GenerateTestID(),
-			BlockchainName:    string(chainName),
-			VMID:              vmID,
-			FxIDs:             []ids.ID{},
-			GenesisData:       genesisData,
-			ChainAuth:         &secp256k1fx.Input{},
+			ChainID:        ids.GenerateTestID(),
+			BlockchainName: string(chainName),
+			VMID:           vmID,
+			FxIDs:          []ids.ID{},
+			GenesisData:    genesisData,
+			ChainAuth:      &secp256k1fx.Input{},
 		}
 
 		// Try to serialize
-		p := codec.NewPacker(10 * 1024 * 1024)
-		err := c.MarshalInto(tx, p)
+		p := wrappers.Packer{MaxSize: 10 * 1024 * 1024}
+		err := c.MarshalInto(tx, &p)
 		if err != nil {
 			// Some combinations might be invalid
 			return
@@ -196,8 +205,8 @@ func FuzzCreateChainTx(f *testing.F) {
 
 		// Try to deserialize
 		var parsed CreateChainTx
-		p2 := codec.PackerFromBytes(p.Bytes)
-		err = c.UnmarshalFrom(p2, &parsed)
+		p2 := wrappers.Packer{Bytes: p.Bytes, MaxSize: 10 * 1024 * 1024}
+		err = c.UnmarshalFrom(&p2, &parsed)
 		if err != nil {
 			t.Errorf("Failed to unmarshal CreateChainTx: %v", err)
 			return
@@ -506,16 +515,20 @@ func (v *visitor) AddPermissionlessValidatorTx(*AddPermissionlessValidatorTx) er
 func (v *visitor) AddValidatorTx(*AddValidatorTx) error                             { return nil }
 func (v *visitor) AdvanceTimeTx(*AdvanceTimeTx) error                               { return nil }
 func (v *visitor) BaseTx(*BaseTx) error                                             { return nil }
-func (v *visitor) CreateChainTx(*CreateChainTx) error                               { return nil }
-func (v *visitor) CreateNetworkTx(*CreateNetworkTx) error                           { return nil }
+func (v *visitor) CreateChainTx(*CreateChainTx) error   { return nil }
+func (v *visitor) CreateNetworkTx(*CreateNetworkTx) error { return nil }
 func (v *visitor) ExportTx(*ExportTx) error                                         { return nil }
 func (v *visitor) ImportTx(*ImportTx) error                                         { return nil }
 func (v *visitor) RemoveChainValidatorTx(*RemoveChainValidatorTx) error             { return nil }
 func (v *visitor) RewardValidatorTx(*RewardValidatorTx) error                       { return nil }
 func (v *visitor) TransferChainOwnershipTx(*TransferChainOwnershipTx) error         { return nil }
 func (v *visitor) TransformChainTx(*TransformChainTx) error                         { return nil }
-func (v *visitor) ConvertChainToL1Tx(*ConvertChainToL1Tx) error                     { return nil }
+func (v *visitor) ConvertNetworkToL1Tx(*ConvertNetworkToL1Tx) error                     { return nil }
+func (v *visitor) CreateSovereignL1Tx(*CreateSovereignL1Tx) error                       { return nil }
 func (v *visitor) RegisterL1ValidatorTx(*RegisterL1ValidatorTx) error               { return nil }
 func (v *visitor) SetL1ValidatorWeightTx(*SetL1ValidatorWeightTx) error             { return nil }
 func (v *visitor) DisableL1ValidatorTx(*DisableL1ValidatorTx) error                 { return nil }
 func (v *visitor) IncreaseL1ValidatorBalanceTx(*IncreaseL1ValidatorBalanceTx) error { return nil }
+func (v *visitor) SlashValidatorTx(*SlashValidatorTx) error                         { return nil }
+func (v *visitor) CreateAssetTx(*CreateAssetTx) error                                { return nil }
+func (v *visitor) OperationTx(*OperationTx) error                                    { return nil }

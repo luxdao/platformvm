@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package state
@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/luxfi/container/iterator"
 	"github.com/luxfi/database"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/status"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/vm/components/gas"
-	"github.com/luxfi/vm/components/lux"
+	"github.com/luxfi/node/vms/components/gas"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/status"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/container/iterator"
+	"github.com/luxfi/node/vms/platformvm/fx"
 )
 
 var (
@@ -487,10 +487,10 @@ func (d *diff) AddChain(createChainTx *txs.Tx) {
 	tx := createChainTx.Unsigned.(*txs.CreateChainTx)
 	if d.addedChains == nil {
 		d.addedChains = map[ids.ID][]*txs.Tx{
-			tx.ValidateNetworkID: {createChainTx},
+			tx.ChainID: {createChainTx},
 		}
 	} else {
-		d.addedChains[tx.ValidateNetworkID] = append(d.addedChains[tx.ValidateNetworkID], createChainTx)
+		d.addedChains[tx.ChainID] = append(d.addedChains[tx.ChainID], createChainTx)
 	}
 
 	// Register chain name for uniqueness (case-insensitive)

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package genesis
@@ -11,8 +11,8 @@ import (
 	"github.com/luxfi/address"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 func createTestGenesis(t *testing.T) *Genesis {
@@ -136,7 +136,7 @@ func TestNewInvalidStakeWeight(t *testing.T) {
 		0,
 		"",
 	)
-	require.ErrorIs(err, errValidatorHasNoWeight)
+	require.ErrorIs(err, errValidatorHasZeroWeight)
 	require.Nil(genesis)
 }
 
@@ -194,14 +194,14 @@ func TestGenesis(t *testing.T) {
 	require := require.New(t)
 	genesis := createTestGenesis(t)
 
-	luxAssetID := ids.ID{'d', 'u', 'm', 'm', 'y', ' ', 'I', 'D'}
+	utxoAssetID := ids.ID{'d', 'u', 'm', 'm', 'y', ' ', 'I', 'D'}
 	nodeID := ids.BuildTestNodeID([]byte{1})
 	require.Equal("Test Genesis", genesis.Message)
 
 	// Validate allocations
 	require.Len(genesis.UTXOs, 1)
 	utxo := genesis.UTXOs[0]
-	require.Equal(luxAssetID, utxo.Asset.ID)
+	require.Equal(utxoAssetID, utxo.Asset.ID)
 	output, ok := utxo.Out.(*secp256k1fx.TransferOutput)
 	require.True(ok)
 	require.Equal(uint64(123456789), output.Amt)
@@ -285,9 +285,9 @@ func TestNewReturnsSortedValidators(t *testing.T) {
 		}},
 	}
 
-	luxAssetID := ids.ID{'d', 'u', 'm', 'm', 'y', ' ', 'I', 'D'}
+	utxoAssetID := ids.ID{'d', 'u', 'm', 'm', 'y', ' ', 'I', 'D'}
 	genesis, err := New(
-		luxAssetID,
+		utxoAssetID,
 		constants.UnitTestID,
 		[]Allocation{allocation},
 		[]PermissionlessValidator{

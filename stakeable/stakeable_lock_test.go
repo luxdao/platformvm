@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package stakeable
@@ -10,8 +10,8 @@ import (
 	"github.com/luxfi/mock/gomock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/components/lux/luxmock"
+	lux "github.com/luxfi/utxo"
+	luxmock "github.com/luxfi/utxo/luxmock"
 )
 
 var errTest = errors.New("hi mom")

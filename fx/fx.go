@@ -1,15 +1,17 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package fx
 
 import (
-	"github.com/luxfi/vm/components/verify"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/node/vms/components/verify"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 var (
-	_ Fx    = (*secp256k1fx.Fx)(nil)
+	_ Fx = (*secp256k1fx.Fx)(nil)
+	// Note: secp256k1fx.OutputOwners may not implement Owner directly
+	// _ Owner = (*secp256k1fx.OutputOwners)(nil)
 	_ Owned = (*secp256k1fx.TransferOutput)(nil)
 )
 
@@ -42,6 +44,12 @@ type Fx interface {
 	// VerifyPermission returns nil iff [cred] proves that [controlGroup]
 	// assents to [tx]
 	VerifyPermission(tx, in, cred, controlGroup interface{}) error
+
+	// VerifyOperation verifies that [tx] can perform [op] against [utxos]
+	// using [cred] for authorisation. Mirrors the XVM contract — the
+	// concrete secp256k1fx.Fx satisfies both interfaces identically, so the
+	// same per-Op authorisation logic protects P-Chain assets.
+	VerifyOperation(tx, op, cred interface{}, utxos []interface{}) error
 
 	// CreateOutput creates a new output with the provided control group worth
 	// the specified amount

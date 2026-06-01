@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 //go:build singlevalidator
@@ -7,14 +7,14 @@ package platformvm
 
 import (
 	"github.com/luxfi/ids"
-	"github.com/luxfi/log"
+	"github.com/luxfi/node/vms"
 	"github.com/luxfi/version"
 )
 
 // SingleValidatorFactory creates a mock Platform VM for single validator mode
 type SingleValidatorFactory struct{}
 
-func (f *SingleValidatorFactory) New(log.Logger) (interface{}, error) {
+func (f *SingleValidatorFactory) New(vms.Config) (interface{}, error) {
 	// Return a minimal implementation that doesn't require multiple validators
 	return &singleValidatorVM{}, nil
 }

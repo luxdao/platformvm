@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -14,7 +14,7 @@ var (
 	ErrWeightTooSmall = errors.New("weight of this validator is too low")
 	errBadChainID     = errors.New("chain ID can't be primary network ID")
 	// Deprecated: use errBadChainID instead
-	errBadNetID = errBadChainID
+	ErrBadChainID = errBadChainID
 )
 
 // Validator is a validator.

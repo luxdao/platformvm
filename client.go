@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package platformvm
@@ -8,21 +8,21 @@ import (
 	"time"
 
 	"github.com/luxfi/address"
-	validators "github.com/luxfi/consensus/validator"
+	validators "github.com/luxfi/validators"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/formatting"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/status"
-	"github.com/luxfi/platformvm/validators/fee"
+	apitypes "github.com/luxfi/api/types"
+	"github.com/luxfi/node/vms/components/gas"
+	"github.com/luxfi/node/vms/platformvm/status"
+	"github.com/luxfi/node/vms/platformvm/validators/fee"
 	"github.com/luxfi/rpc"
-	"github.com/luxfi/utils/json"
-	"github.com/luxfi/vm/api"
-	"github.com/luxfi/vm/components/gas"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/node/utils/json"
+	"github.com/luxfi/node/vms/platformvm/fx"
+	"github.com/luxfi/utxo/secp256k1fx"
 
-	platformapi "github.com/luxfi/platformvm/api"
+	platformapi "github.com/luxfi/node/vms/platformvm/api"
 )
 
 type Client struct {
@@ -32,7 +32,7 @@ type Client struct {
 
 func NewClient(uri string) *Client {
 	return &Client{Requester: rpc.NewEndpointRequester(
-		uri + "/ext/P",
+		uri + "/ext/bc/P",
 	)}
 }
 
@@ -40,7 +40,7 @@ func NewClient(uri string) *Client {
 // for proper bech32 address formatting
 func NewClientWithNetworkID(uri string, networkID uint32) *Client {
 	return &Client{
-		Requester: rpc.NewEndpointRequester(uri + "/ext/P"),
+		Requester: rpc.NewEndpointRequester(uri + "/ext/bc/P"),
 		networkID: networkID,
 	}
 }
@@ -66,14 +66,14 @@ func (c *Client) formatAddresses(addrs []ids.ShortID) ([]string, error) {
 
 // GetHeight returns the current block height.
 func (c *Client) GetHeight(ctx context.Context, options ...rpc.Option) (uint64, error) {
-	res := &api.GetHeightResponse{}
+	res := &apitypes.GetHeightResponse{}
 	err := c.Requester.SendRequest(ctx, "platform.getHeight", struct{}{}, res, options...)
 	return uint64(res.Height), err
 }
 
 // GetProposedHeight returns the current height of this node's proposer VM.
 func (c *Client) GetProposedHeight(ctx context.Context, options ...rpc.Option) (uint64, error) {
-	res := &api.GetHeightResponse{}
+	res := &apitypes.GetHeightResponse{}
 	err := c.Requester.SendRequest(ctx, "platform.getProposedHeight", struct{}{}, res, options...)
 	return uint64(res.Height), err
 }
@@ -119,24 +119,24 @@ func (c *Client) GetAtomicUTXOs(
 	}
 
 	// Build start index - only include address/UTXO if they're non-empty
-	var startIndex api.Index
+	var startIndex apitypes.Index
 	if startAddress != ids.ShortEmpty || startUTXOID != ids.Empty {
 		hrp := constants.GetHRP(c.networkID)
 		startAddrStr, err := address.Format("P", hrp, startAddress[:])
 		if err != nil {
 			return nil, ids.ShortID{}, ids.Empty, err
 		}
-		startIndex = api.Index{
+		startIndex = apitypes.Index{
 			Address: startAddrStr,
 			UTXO:    startUTXOID.String(),
 		}
 	}
 
-	res := &api.GetUTXOsReply{}
-	err = c.Requester.SendRequest(ctx, "platform.getUTXOs", &api.GetUTXOsArgs{
+	res := &apitypes.GetUTXOsReply{}
+	err = c.Requester.SendRequest(ctx, "platform.getUTXOs", &apitypes.GetUTXOsArgs{
 		Addresses:   formattedAddrs,
 		SourceChain: sourceChain,
-		Limit:       json.Uint32(limit),
+		Limit:       apitypes.Uint32(limit),
 		StartIndex:  startIndex,
 		Encoding:    formatting.Hex,
 	}, res, options...)
@@ -180,7 +180,7 @@ type GetNetClientResponse struct {
 func (c *Client) GetNet(ctx context.Context, chainID ids.ID, options ...rpc.Option) (GetNetClientResponse, error) {
 	res := &GetNetResponse{}
 	err := c.Requester.SendRequest(ctx, "platform.getNet", &GetNetArgs{
-		NetID: chainID,
+		ChainID: chainID,
 	}, res, options...)
 	if err != nil {
 		return GetNetClientResponse{}, err
@@ -213,9 +213,45 @@ type ClientNet struct {
 	Threshold   uint32
 }
 
-// GetNets returns information about the specified chains
+// ClientChain is the canonical client-side view of a chain registered
+// on the platform. Replaces ClientNet with field naming that matches
+// the user-facing concept ("chain") rather than the internal "net" /
+// canonical naming.
+type ClientChain = ClientNet
+
+// GetChains returns information about the specified chains. Empty
+// `ids` returns every chain on the platform (including the primary
+// network). This is the canonical RPC; new code should use it. The
+// older GetNets is kept indefinitely for wire-protocol compatibility
+// but logs every call as deprecated server-side.
+func (c *Client) GetChains(ctx context.Context, ids []ids.ID, options ...rpc.Option) ([]ClientChain, error) {
+	res := &GetChainsResponse{}
+	err := c.Requester.SendRequest(ctx, "platform.getChains", &GetChainsArgs{
+		IDs: ids,
+	}, res, options...)
+	if err != nil {
+		return nil, err
+	}
+	chains := make([]ClientChain, len(res.Chains))
+	for i, apiChain := range res.Chains {
+		controlKeys, err := address.ParseToIDs(apiChain.ControlKeys)
+		if err != nil {
+			return nil, err
+		}
+		chains[i] = ClientChain{
+			ID:          apiChain.ID,
+			ControlKeys: controlKeys,
+			Threshold:   uint32(apiChain.Threshold),
+		}
+	}
+	return chains, nil
+}
+
+// GetNets returns information about the specified chains.
 //
-// Deprecated: Nets should be fetched from a dedicated indexer.
+// Deprecated: use GetChains. Same wire shape, same behavior, name
+// matches the user-facing concept. This stays available indefinitely
+// for callers still on the old name.
 func (c *Client) GetNets(ctx context.Context, ids []ids.ID, options ...rpc.Option) ([]ClientNet, error) {
 	res := &GetNetsResponse{}
 	err := c.Requester.SendRequest(ctx, "platform.getNets", &GetNetsArgs{
@@ -245,7 +281,7 @@ func (c *Client) GetNets(ctx context.Context, ids []ids.ID, options ...rpc.Optio
 func (c *Client) GetStakingAssetID(ctx context.Context, chainID ids.ID, options ...rpc.Option) (ids.ID, error) {
 	res := &GetStakingAssetIDResponse{}
 	err := c.Requester.SendRequest(ctx, "platform.getStakingAssetID", &GetStakingAssetIDArgs{
-		NetID: chainID,
+		ChainID: chainID,
 	}, res, options...)
 	return res.AssetID, err
 }
@@ -259,7 +295,7 @@ func (c *Client) GetCurrentValidators(
 ) ([]ClientPermissionlessValidator, error) {
 	res := &GetCurrentValidatorsReply{}
 	err := c.Requester.SendRequest(ctx, "platform.getCurrentValidators", &GetCurrentValidatorsArgs{
-		NetID:   netID,
+		ChainID:   netID,
 		NodeIDs: nodeIDs,
 	}, res, options...)
 	if err != nil {
@@ -270,7 +306,7 @@ func (c *Client) GetCurrentValidators(
 
 // L1Validator is the response from calling GetL1Validator on the API client.
 type L1Validator struct {
-	NetID                 ids.ID
+	ChainID                 ids.ID
 	NodeID                ids.NodeID
 	PublicKey             *bls.PublicKey
 	RemainingBalanceOwner *secp256k1fx.OutputOwners
@@ -300,43 +336,44 @@ func (c *Client) GetL1Validator(
 	if err != nil {
 		return L1Validator{}, 0, err
 	}
+	base := res.APIL1Validator.BaseL1Validator
 	var pk *bls.PublicKey
-	if res.PublicKey != nil {
-		pk, err = bls.PublicKeyFromCompressedBytes(*res.PublicKey)
+	if base.PublicKey != nil {
+		pk, err = bls.PublicKeyFromCompressedBytes(*base.PublicKey)
 		if err != nil {
 			return L1Validator{}, 0, err
 		}
 	}
-	remainingBalanceOwnerAddrs, err := address.ParseToIDs(res.RemainingBalanceOwner.Addresses)
+	remainingBalanceOwnerAddrs, err := address.ParseToIDs(base.RemainingBalanceOwner.Addresses)
 	if err != nil {
 		return L1Validator{}, 0, err
 	}
-	deactivationOwnerAddrs, err := address.ParseToIDs(res.DeactivationOwner.Addresses)
+	deactivationOwnerAddrs, err := address.ParseToIDs(base.DeactivationOwner.Addresses)
 	if err != nil {
 		return L1Validator{}, 0, err
 	}
 
 	var minNonce uint64
-	if res.MinNonce != nil {
-		minNonce = uint64(*res.MinNonce)
+	if base.MinNonce != nil {
+		minNonce = uint64(*base.MinNonce)
 	}
 	var balance uint64
-	if res.Balance != nil {
-		balance = uint64(*res.Balance)
+	if base.Balance != nil {
+		balance = uint64(*base.Balance)
 	}
 
 	return L1Validator{
-		NetID:     res.NetID,
+		ChainID:     res.ChainID,
 		NodeID:    res.NodeID,
 		PublicKey: pk,
 		RemainingBalanceOwner: &secp256k1fx.OutputOwners{
-			Locktime:  uint64(res.RemainingBalanceOwner.Locktime),
-			Threshold: uint32(res.RemainingBalanceOwner.Threshold),
+			Locktime:  uint64(base.RemainingBalanceOwner.Locktime),
+			Threshold: uint32(base.RemainingBalanceOwner.Threshold),
 			Addrs:     remainingBalanceOwnerAddrs,
 		},
 		DeactivationOwner: &secp256k1fx.OutputOwners{
-			Locktime:  uint64(res.DeactivationOwner.Locktime),
-			Threshold: uint32(res.DeactivationOwner.Threshold),
+			Locktime:  uint64(base.DeactivationOwner.Locktime),
+			Threshold: uint32(base.DeactivationOwner.Threshold),
 			Addrs:     deactivationOwnerAddrs,
 		},
 		StartTime: uint64(res.StartTime),
@@ -351,7 +388,7 @@ func (c *Client) GetL1Validator(
 func (c *Client) GetCurrentSupply(ctx context.Context, chainID ids.ID, options ...rpc.Option) (uint64, uint64, error) {
 	res := &GetCurrentSupplyReply{}
 	err := c.Requester.SendRequest(ctx, "platform.getCurrentSupply", &GetCurrentSupplyArgs{
-		NetID: chainID,
+		ChainID: chainID,
 	}, res, options...)
 	return uint64(res.Supply), uint64(res.Height), err
 }
@@ -361,7 +398,7 @@ func (c *Client) GetCurrentSupply(ctx context.Context, chainID ids.ID, options .
 func (c *Client) SampleValidators(ctx context.Context, chainID ids.ID, sampleSize uint16, options ...rpc.Option) ([]ids.NodeID, error) {
 	res := &SampleValidatorsReply{}
 	err := c.Requester.SendRequest(ctx, "platform.sampleValidators", &SampleValidatorsArgs{
-		NetID: chainID,
+		ChainID: chainID,
 		Size:  json.Uint16(sampleSize),
 	}, res, options...)
 	return res.Validators, err
@@ -382,14 +419,14 @@ func (c *Client) ValidatedBy(ctx context.Context, blockchainID ids.ID, options .
 	err := c.Requester.SendRequest(ctx, "platform.validatedBy", &ValidatedByArgs{
 		BlockchainID: blockchainID,
 	}, res, options...)
-	return res.NetID, err
+	return res.ChainID, err
 }
 
 // Validates returns the list of blockchains that are validated by chainID.
 func (c *Client) Validates(ctx context.Context, chainID ids.ID, options ...rpc.Option) ([]ids.ID, error) {
 	res := &ValidatesResponse{}
 	err := c.Requester.SendRequest(ctx, "platform.validates", &ValidatesArgs{
-		NetID: chainID,
+		ChainID: chainID,
 	}, res, options...)
 	return res.BlockchainIDs, err
 }
@@ -410,8 +447,8 @@ func (c *Client) IssueTx(ctx context.Context, txBytes []byte, options ...rpc.Opt
 		return ids.Empty, err
 	}
 
-	res := &api.JSONTxID{}
-	err = c.Requester.SendRequest(ctx, "platform.issueTx", &api.FormattedTx{
+	res := &apitypes.JSONTxID{}
+	err = c.Requester.SendRequest(ctx, "platform.issueTx", &apitypes.FormattedTx{
 		Tx:       txStr,
 		Encoding: formatting.Hex,
 	}, res, options...)
@@ -420,8 +457,8 @@ func (c *Client) IssueTx(ctx context.Context, txBytes []byte, options ...rpc.Opt
 
 // GetTx returns the byte representation of txID.
 func (c *Client) GetTx(ctx context.Context, txID ids.ID, options ...rpc.Option) ([]byte, error) {
-	res := &api.FormattedTx{}
-	err := c.Requester.SendRequest(ctx, "platform.getTx", &api.GetTxArgs{
+	res := &apitypes.FormattedTx{}
+	err := c.Requester.SendRequest(ctx, "platform.getTx", &apitypes.GetTxArgs{
 		TxID:     txID,
 		Encoding: formatting.Hex,
 	}, res, options...)
@@ -458,7 +495,7 @@ func (c *Client) GetStake(
 ) (map[ids.ID]uint64, [][]byte, error) {
 	res := &GetStakeReply{}
 	err := c.Requester.SendRequest(ctx, "platform.getStake", &GetStakeArgs{
-		JSONAddresses: api.JSONAddresses{
+		JSONAddresses: apitypes.JSONAddresses{
 			Addresses: ids.ShortIDsToStrings(addrs),
 		},
 		ValidatorsOnly: validatorsOnly,
@@ -489,7 +526,7 @@ func (c *Client) GetStake(
 func (c *Client) GetMinStake(ctx context.Context, chainID ids.ID, options ...rpc.Option) (uint64, uint64, error) {
 	res := &GetMinStakeReply{}
 	err := c.Requester.SendRequest(ctx, "platform.getMinStake", &GetMinStakeArgs{
-		NetID: chainID,
+		ChainID: chainID,
 	}, res, options...)
 	return uint64(res.MinValidatorStake), uint64(res.MinDelegatorStake), err
 }
@@ -498,7 +535,7 @@ func (c *Client) GetMinStake(ctx context.Context, chainID ids.ID, options ...rpc
 func (c *Client) GetTotalStake(ctx context.Context, netID ids.ID, options ...rpc.Option) (uint64, error) {
 	res := &GetTotalStakeReply{}
 	err := c.Requester.SendRequest(ctx, "platform.getTotalStake", &GetTotalStakeArgs{
-		NetID: netID,
+		ChainID: netID,
 	}, res, options...)
 	var amount json.Uint64
 	if netID == constants.PrimaryNetworkID {
@@ -512,7 +549,7 @@ func (c *Client) GetTotalStake(ctx context.Context, netID ids.ID, options ...rpc
 // GetRewardUTXOs returns the reward UTXOs for a transaction.
 //
 // Deprecated: GetRewardUTXOs should be fetched from a dedicated indexer.
-func (c *Client) GetRewardUTXOs(ctx context.Context, args *api.GetTxArgs, options ...rpc.Option) ([][]byte, error) {
+func (c *Client) GetRewardUTXOs(ctx context.Context, args *apitypes.GetTxArgs, options ...rpc.Option) ([][]byte, error) {
 	res := &GetRewardUTXOsReply{}
 	err := c.Requester.SendRequest(ctx, "platform.getRewardUTXOs", args, res, options...)
 	if err != nil {
@@ -547,7 +584,7 @@ func (c *Client) GetValidatorsAt(
 ) (map[ids.NodeID]*validators.GetValidatorOutput, error) {
 	res := &GetValidatorsAtReply{}
 	err := c.Requester.SendRequest(ctx, "platform.getValidatorsAt", &GetValidatorsAtArgs{
-		NetID:  chainID,
+		ChainID:  chainID,
 		Height: height,
 	}, res, options...)
 	return res.Validators, err
@@ -555,8 +592,8 @@ func (c *Client) GetValidatorsAt(
 
 // GetBlock returns blockID.
 func (c *Client) GetBlock(ctx context.Context, blockID ids.ID, options ...rpc.Option) ([]byte, error) {
-	res := &api.FormattedBlock{}
-	if err := c.Requester.SendRequest(ctx, "platform.getBlock", &api.GetBlockArgs{
+	res := &apitypes.FormattedBlock{}
+	if err := c.Requester.SendRequest(ctx, "platform.getBlock", &apitypes.GetBlockArgs{
 		BlockID:  blockID,
 		Encoding: formatting.Hex,
 	}, res, options...); err != nil {
@@ -567,9 +604,9 @@ func (c *Client) GetBlock(ctx context.Context, blockID ids.ID, options ...rpc.Op
 
 // GetBlockByHeight returns the block at the given height.
 func (c *Client) GetBlockByHeight(ctx context.Context, height uint64, options ...rpc.Option) ([]byte, error) {
-	res := &api.FormattedBlock{}
-	err := c.Requester.SendRequest(ctx, "platform.getBlockByHeight", &api.GetBlockByHeightArgs{
-		Height:   json.Uint64(height),
+	res := &apitypes.FormattedBlock{}
+	err := c.Requester.SendRequest(ctx, "platform.getBlockByHeight", &apitypes.GetBlockByHeightArgs{
+		Height:   apitypes.Uint64(height),
 		Encoding: formatting.HexNC,
 	}, res, options...)
 	if err != nil {

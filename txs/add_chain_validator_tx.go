@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -7,11 +7,11 @@ import (
 	"context"
 	"errors"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/vm/components/verify"
+	"github.com/luxfi/node/vms/components/verify"
 )
 
 var (
@@ -48,7 +48,7 @@ func (*AddChainValidatorTx) CurrentPriority() Priority {
 }
 
 // SyntacticVerify returns nil iff [tx] is valid
-func (tx *AddChainValidatorTx) SyntacticVerify(ctx *consensusctx.Context) error {
+func (tx *AddChainValidatorTx) SyntacticVerify(rt *runtime.Runtime) error {
 	switch {
 	case tx == nil:
 		return ErrNilTx
@@ -58,7 +58,7 @@ func (tx *AddChainValidatorTx) SyntacticVerify(ctx *consensusctx.Context) error 
 		return errAddPrimaryNetworkValidator
 	}
 
-	if err := tx.BaseTx.SyntacticVerify(ctx); err != nil {
+	if err := tx.BaseTx.SyntacticVerify(rt); err != nil {
 		return err
 	}
 	if err := verify.All(&tx.Validator, tx.ChainAuth); err != nil {
@@ -74,8 +74,8 @@ func (tx *AddChainValidatorTx) Visit(visitor Visitor) error {
 	return visitor.AddChainValidatorTx(tx)
 }
 
-// InitializeWithContext initializes the transaction with consensus context
-func (tx *AddChainValidatorTx) InitializeWithContext(ctx context.Context) error {
+// InitializeWithRuntime initializes the transaction with Runtime
+func (tx *AddChainValidatorTx) Initialize(ctx context.Context) error {
 	// Initialize any context-dependent fields here
 	return nil
 }

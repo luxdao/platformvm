@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package mempool
@@ -14,11 +14,11 @@ import (
 
 	"github.com/luxfi/crypto/secp256k1"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/vm/components/lux"
+	lux "github.com/luxfi/utxo"
 
-	"github.com/luxfi/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs"
 
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 var preFundedKeys = secp256k1.TestKeys()
@@ -180,12 +180,12 @@ func createTestDecisionTxs(count int) ([]*txs.Tx, error) {
 					},
 				}},
 			}},
-			ValidateNetworkID: ids.GenerateTestID(),
-			BlockchainName:    "chainName",
-			VMID:              ids.GenerateTestID(),
-			FxIDs:             []ids.ID{ids.GenerateTestID()},
-			GenesisData:       []byte{'g', 'e', 'n', 'D', 'a', 't', 'a'},
-			ChainAuth:         &secp256k1fx.Input{SigIndices: []uint32{1}},
+			ChainID:        ids.GenerateTestID(),
+			BlockchainName: "chainName",
+			VMID:           ids.GenerateTestID(),
+			FxIDs:          []ids.ID{ids.GenerateTestID()},
+			GenesisData:    []byte{'g', 'e', 'n', 'D', 'a', 't', 'a'},
+			ChainAuth:      &secp256k1fx.Input{SigIndices: []uint32{1}},
 		}
 
 		tx, err := txs.NewSigned(utx, txs.Codec, nil)

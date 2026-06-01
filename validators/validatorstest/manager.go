@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package validatorstest
@@ -8,8 +8,8 @@ import (
 
 	"github.com/luxfi/ids"
 
-	consensusvalidators "github.com/luxfi/consensus/validator"
-	vmvalidators "github.com/luxfi/platformvm/validators"
+	consensusvalidators "github.com/luxfi/validators"
+	vmvalidators "github.com/luxfi/node/vms/platformvm/validators"
 )
 
 var Manager vmvalidators.Manager = manager{}
@@ -24,7 +24,11 @@ func (manager) GetCurrentHeight(context.Context) (uint64, error) {
 	return 0, nil
 }
 
-func (manager) GetNetID(context.Context, ids.ID) (ids.ID, error) {
+func (manager) GetChainID(ids.ID) (ids.ID, error) {
+	return ids.Empty, nil
+}
+
+func (manager) GetNetworkID(ids.ID) (ids.ID, error) {
 	return ids.Empty, nil
 }
 

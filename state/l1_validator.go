@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package state
@@ -10,16 +10,16 @@ import (
 
 	"github.com/google/btree"
 
-	"github.com/luxfi/cache"
-	validators "github.com/luxfi/consensus/validator"
-	"github.com/luxfi/container/iterator"
+	validators "github.com/luxfi/validators"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/database"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/block"
+	"github.com/luxfi/node/cache"
+	"github.com/luxfi/node/vms/platformvm/block"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/utils/maybe"
+	"github.com/luxfi/container/iterator"
+	"github.com/luxfi/math"
+	"github.com/luxfi/container/maybe"
 )
 
 var (
@@ -116,7 +116,6 @@ type L1Validator struct {
 	// EndAccumulatedFee is the amount of accumulated fees per validator that
 	// can accrue before this validator must be deactivated. It is equal to the
 	// amount of fees this validator is willing to pay plus the total amount of
-	// fees a validator would have needed to pay from the activation of the Etna
 	// upgrade until this validator was registered. Note that this relies on the
 	// fact that every validator is charged the same fee for each unit of time.
 	//
@@ -220,7 +219,7 @@ func getL1Validator(
 	l1Validator := L1Validator{
 		ValidationID: validationID,
 	}
-	if _, err := block.GenesisCodec.Unmarshal(bytes, &l1Validator); err != nil {
+	if _, err := multiVersionUnmarshal(block.GenesisCodec, bytes, &l1Validator); err != nil {
 		return L1Validator{}, fmt.Errorf("failed to unmarshal L1 validator: %w", err)
 	}
 

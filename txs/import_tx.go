@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -6,16 +6,16 @@ package txs
 import (
 	"context"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 
 	"errors"
 	"fmt"
 
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
+	lux "github.com/luxfi/utxo"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 var (
@@ -35,11 +35,11 @@ type ImportTx struct {
 	ImportedInputs []*lux.TransferableInput `serialize:"true" json:"importedInputs"`
 }
 
-// InitCtx sets the FxID fields in the inputs and outputs of this
-// [ImportTx]. Also sets the [ctx] to the given [vm.ctx] so that
+// InitRuntime sets the FxID fields in the inputs and outputs of this
+// [ImportTx]. Also sets the [rt] to the given [vm.rt] so that
 // the addresses can be json marshalled into human readable format
-func (tx *ImportTx) InitCtx(ctx *consensusctx.Context) {
-	tx.BaseTx.InitCtx(ctx)
+func (tx *ImportTx) InitRuntime(rt *runtime.Runtime) {
+	tx.BaseTx.InitRuntime(rt)
 	for _, in := range tx.ImportedInputs {
 		in.FxID = secp256k1fx.ID
 	}
@@ -61,7 +61,7 @@ func (tx *ImportTx) InputIDs() set.Set[ids.ID] {
 }
 
 // SyntacticVerify this transaction is well-formed
-func (tx *ImportTx) SyntacticVerify(ctx *consensusctx.Context) error {
+func (tx *ImportTx) SyntacticVerify(rt *runtime.Runtime) error {
 	switch {
 	case tx == nil:
 		return ErrNilTx
@@ -71,7 +71,7 @@ func (tx *ImportTx) SyntacticVerify(ctx *consensusctx.Context) error {
 		return errNoImportInputs
 	}
 
-	if err := tx.BaseTx.SyntacticVerify(ctx); err != nil {
+	if err := tx.BaseTx.SyntacticVerify(rt); err != nil {
 		return err
 	}
 
@@ -92,8 +92,8 @@ func (tx *ImportTx) Visit(visitor Visitor) error {
 	return visitor.ImportTx(tx)
 }
 
-// InitializeWithContext initializes the transaction with consensus context
-func (tx *ImportTx) InitializeWithContext(ctx context.Context) error {
+// InitializeWithRuntime initializes the transaction with Runtime
+func (tx *ImportTx) Initialize(ctx context.Context) error {
 	// Initialize any context-dependent fields here
 	return nil
 }

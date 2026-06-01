@@ -1,11 +1,11 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package fee
 
 import (
 	"github.com/luxfi/constants"
-	"github.com/luxfi/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs"
 )
 
 var (
@@ -48,7 +48,7 @@ func (*staticVisitor) RewardValidatorTx(*txs.RewardValidatorTx) error {
 }
 
 func (c *staticVisitor) AddValidatorTx(*txs.AddValidatorTx) error {
-	c.fee = c.config.AddPrimaryNetworkValidatorFee
+	c.fee = c.config.AddNetworkValidatorFee
 	return nil
 }
 
@@ -59,7 +59,7 @@ func (c *staticVisitor) AddValidatorTx(*txs.AddValidatorTx) error {
 // }
 
 func (c *staticVisitor) AddDelegatorTx(*txs.AddDelegatorTx) error {
-	c.fee = c.config.AddPrimaryNetworkDelegatorFee
+	c.fee = c.config.AddNetworkDelegatorFee
 	return nil
 }
 
@@ -96,7 +96,7 @@ func (c *staticVisitor) AddPermissionlessValidatorTx(tx *txs.AddPermissionlessVa
 	if tx.Chain != constants.PrimaryNetworkID {
 		c.fee = c.config.TxFee // Use TxFee since AddChainValidatorFee was removed in regenesis
 	} else {
-		c.fee = c.config.AddPrimaryNetworkValidatorFee
+		c.fee = c.config.AddNetworkValidatorFee
 	}
 	return nil
 }
@@ -105,7 +105,7 @@ func (c *staticVisitor) AddPermissionlessDelegatorTx(tx *txs.AddPermissionlessDe
 	if tx.Chain != constants.PrimaryNetworkID {
 		c.fee = c.config.TxFee // Use TxFee since AddChainDelegatorFee was removed in regenesis
 	} else {
-		c.fee = c.config.AddPrimaryNetworkDelegatorFee
+		c.fee = c.config.AddNetworkDelegatorFee
 	}
 	return nil
 }
@@ -125,7 +125,11 @@ func (c *staticVisitor) ExportTx(*txs.ExportTx) error {
 	return nil
 }
 
-func (*staticVisitor) ConvertChainToL1Tx(*txs.ConvertChainToL1Tx) error {
+func (*staticVisitor) ConvertNetworkToL1Tx(*txs.ConvertNetworkToL1Tx) error {
+	return ErrUnsupportedTx
+}
+
+func (*staticVisitor) CreateSovereignL1Tx(*txs.CreateSovereignL1Tx) error {
 	return ErrUnsupportedTx
 }
 
@@ -142,6 +146,10 @@ func (*staticVisitor) RegisterL1ValidatorTx(*txs.RegisterL1ValidatorTx) error {
 }
 
 func (*staticVisitor) SetL1ValidatorWeightTx(*txs.SetL1ValidatorWeightTx) error {
+	return ErrUnsupportedTx
+}
+
+func (*staticVisitor) SlashValidatorTx(*txs.SlashValidatorTx) error {
 	return ErrUnsupportedTx
 }
 
@@ -166,6 +174,16 @@ func (v *staticVisitor) TransformChainTx(*txs.TransformChainTx) error {
 }
 
 func (v *staticVisitor) TransferChainOwnershipTx(*txs.TransferChainOwnershipTx) error {
+	v.fee = v.config.TxFee
+	return nil
+}
+
+func (v *staticVisitor) CreateAssetTx(*txs.CreateAssetTx) error {
+	v.fee = v.config.CreateAssetTxFee
+	return nil
+}
+
+func (v *staticVisitor) OperationTx(*txs.OperationTx) error {
 	v.fee = v.config.TxFee
 	return nil
 }

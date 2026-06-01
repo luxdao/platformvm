@@ -1,15 +1,15 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package platformvm
 
 import (
 	"github.com/luxfi/log"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/vm/manager"
+	"github.com/luxfi/node/vms"
+	"github.com/luxfi/node/vms/platformvm/config"
 )
 
-var _ manager.Factory = (*Factory)(nil)
+var _ vms.Factory = (*Factory)(nil)
 
 // Factory can create new instances of the Platform Chain
 type Factory struct {

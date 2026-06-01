@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
@@ -8,10 +8,10 @@ import (
 
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/txs/fee"
 	"github.com/luxfi/vm/chains/atomic"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs/fee"
 )
 
 var _ txs.Visitor = (*atomicTxExecutor)(nil)
@@ -108,7 +108,11 @@ func (*atomicTxExecutor) BaseTx(*txs.BaseTx) error {
 	return ErrWrongTxType
 }
 
-func (*atomicTxExecutor) ConvertChainToL1Tx(*txs.ConvertChainToL1Tx) error {
+func (*atomicTxExecutor) ConvertNetworkToL1Tx(*txs.ConvertNetworkToL1Tx) error {
+	return ErrWrongTxType
+}
+
+func (*atomicTxExecutor) CreateSovereignL1Tx(*txs.CreateSovereignL1Tx) error {
 	return ErrWrongTxType
 }
 
@@ -125,6 +129,18 @@ func (*atomicTxExecutor) IncreaseL1ValidatorBalanceTx(*txs.IncreaseL1ValidatorBa
 }
 
 func (*atomicTxExecutor) DisableL1ValidatorTx(*txs.DisableL1ValidatorTx) error {
+	return ErrWrongTxType
+}
+
+func (*atomicTxExecutor) SlashValidatorTx(*txs.SlashValidatorTx) error {
+	return ErrWrongTxType
+}
+
+func (*atomicTxExecutor) CreateAssetTx(*txs.CreateAssetTx) error {
+	return ErrWrongTxType
+}
+
+func (*atomicTxExecutor) OperationTx(*txs.OperationTx) error {
 	return ErrWrongTxType
 }
 

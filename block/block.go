@@ -1,26 +1,26 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package block
 
 import (
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 
 	"fmt"
 	"time"
 
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs"
 )
 
-// ContextInitializable defines the interface for initializing context
-type ContextInitializable interface {
-	InitCtx(ctx *consensusctx.Context)
+// RuntimeInitializable defines the interface for initializing context
+type RuntimeInitializable interface {
+	InitRuntime(rt *runtime.Runtime)
 }
 
 // Block defines the common stateless interface for all blocks
 type Block interface {
-	ContextInitializable
+	RuntimeInitializable
 	ID() ids.ID
 	Parent() ids.ID
 	Bytes() []byte
@@ -37,7 +37,7 @@ type Block interface {
 	initialize(bytes []byte) error
 }
 
-type BanffBlock interface {
+type TimestampedBlock interface {
 	Block
 	Timestamp() time.Time
 }

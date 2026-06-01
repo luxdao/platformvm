@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package api
@@ -13,15 +13,15 @@ import (
 	"github.com/luxfi/formatting"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/genesis"
-	"github.com/luxfi/platformvm/signer"
-	"github.com/luxfi/platformvm/stakeable"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/txs/txheap"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/genesis"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs/txheap"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/utils/json"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/node/utils/json"
+	"github.com/luxfi/node/vms/platformvm/signer"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 // Note that since a Lux network has exactly one Platform Chain,
@@ -32,7 +32,7 @@ import (
 
 var (
 	errUTXOHasNoValue         = errors.New("genesis UTXO has no value")
-	errValidatorHasNoWeight   = errors.New("validator has no weight")
+	errValidatorHasZeroWeight   = errors.New("validator has zero weight")
 	errValidatorAlreadyExited = errors.New("validator would have already unstaked")
 	errStakeOverflow          = errors.New("validator stake exceeds limit")
 
@@ -50,7 +50,8 @@ type UTXO struct {
 	Message  string      `json:"message"`
 }
 
-// TODO can we define this on *UTXO?
+// Compare is defined on UTXO (not *UTXO) because it is used as a
+// Sortable[T] value type in slices.SortFunc.
 func (utxo UTXO) Compare(other UTXO) int {
 	if locktimeCmp := cmp.Compare(utxo.Locktime, other.Locktime); locktimeCmp != 0 {
 		return locktimeCmp
@@ -161,13 +162,13 @@ type PrimaryDelegator struct {
 // [VMID] is the ID of the VM this chain runs.
 // [FxIDs] are the IDs of the Fxs the chain supports.
 // [Name] is a human-readable, non-unique name for the chain.
-// [NetID] is the ID of the net that validates the chain
+// [ChainID] is the ID of the net that validates the chain
 type Chain struct {
 	GenesisData string   `json:"genesisData"`
 	VMID        ids.ID   `json:"vmID"`
 	FxIDs       []ids.ID `json:"fxIDs"`
 	Name        string   `json:"name"`
-	NetID       ids.ID   `json:"netID"`
+	ChainID       ids.ID   `json:"netID"`
 }
 
 // BuildGenesisArgs are the arguments used to create
@@ -178,7 +179,7 @@ type Chain struct {
 // [Chains] are the chains that exist at genesis.
 // [Time] is the Platform Chain's time at network genesis.
 type BuildGenesisArgs struct {
-	LuxAssetID    ids.ID                           `json:"luxAssetID"`
+	UTXOAssetID    ids.ID                           `json:"utxoAssetID"`
 	NetworkID     json.Uint32                      `json:"networkID"`
 	UTXOs         []UTXO                           `json:"utxos"`
 	Validators    []GenesisPermissionlessValidator `json:"validators"`
@@ -222,7 +223,7 @@ func (*StaticService) BuildGenesis(_ *http.Request, args *BuildGenesisArgs, repl
 				TxID:        ids.Empty,
 				OutputIndex: uint32(i),
 			},
-			Asset: lux.Asset{ID: args.LuxAssetID},
+			Asset: lux.Asset{ID: args.UTXOAssetID},
 			Out: &secp256k1fx.TransferOutput{
 				Amt: uint64(apiUTXO.Amount),
 				OutputOwners: secp256k1fx.OutputOwners{
@@ -261,7 +262,7 @@ func (*StaticService) BuildGenesis(_ *http.Request, args *BuildGenesisArgs, repl
 			}
 
 			utxo := &lux.TransferableOutput{
-				Asset: lux.Asset{ID: args.LuxAssetID},
+				Asset: lux.Asset{ID: args.UTXOAssetID},
 				Out: &secp256k1fx.TransferOutput{
 					Amt: uint64(apiUTXO.Amount),
 					OutputOwners: secp256k1fx.OutputOwners{
@@ -287,7 +288,7 @@ func (*StaticService) BuildGenesis(_ *http.Request, args *BuildGenesisArgs, repl
 		}
 
 		if weight == 0 {
-			return errValidatorHasNoWeight
+			return errValidatorHasZeroWeight
 		}
 		if uint64(vdr.EndTime) <= uint64(args.Time) {
 			return errValidatorAlreadyExited
@@ -363,12 +364,12 @@ func (*StaticService) BuildGenesis(_ *http.Request, args *BuildGenesisArgs, repl
 				NetworkID:    uint32(args.NetworkID),
 				BlockchainID: ids.Empty,
 			}},
-			ValidateNetworkID: chain.NetID,
-			BlockchainName:    chain.Name,
-			VMID:              chain.VMID,
-			FxIDs:             chain.FxIDs,
-			GenesisData:       genesisBytes,
-			ChainAuth:         &secp256k1fx.Input{},
+			ChainID:        chain.ChainID,
+			BlockchainName: chain.Name,
+			VMID:           chain.VMID,
+			FxIDs:          chain.FxIDs,
+			GenesisData:    genesisBytes,
+			ChainAuth:      &secp256k1fx.Input{},
 		}}
 		if err := tx.Initialize(txs.GenesisCodec); err != nil {
 			return err

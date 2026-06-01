@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -7,10 +7,10 @@ import (
 	"context"
 	"errors"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/vm/components/verify"
+	"github.com/luxfi/node/vms/components/verify"
 )
 
 var (
@@ -30,7 +30,7 @@ type RemoveChainValidatorTx struct {
 	ChainAuth verify.Verifiable `serialize:"true" json:"chainAuthorization"`
 }
 
-func (tx *RemoveChainValidatorTx) SyntacticVerify(ctx *consensusctx.Context) error {
+func (tx *RemoveChainValidatorTx) SyntacticVerify(rt *runtime.Runtime) error {
 	switch {
 	case tx == nil:
 		return ErrNilTx
@@ -41,7 +41,7 @@ func (tx *RemoveChainValidatorTx) SyntacticVerify(ctx *consensusctx.Context) err
 		return ErrRemovePrimaryNetworkValidator
 	}
 
-	if err := tx.BaseTx.SyntacticVerify(ctx); err != nil {
+	if err := tx.BaseTx.SyntacticVerify(rt); err != nil {
 		return err
 	}
 	if err := tx.ChainAuth.Verify(); err != nil {
@@ -56,8 +56,8 @@ func (tx *RemoveChainValidatorTx) Visit(visitor Visitor) error {
 	return visitor.RemoveChainValidatorTx(tx)
 }
 
-// InitializeWithContext initializes the transaction with consensus context
-func (tx *RemoveChainValidatorTx) InitializeWithContext(ctx context.Context) error {
+// InitializeWithRuntime initializes the transaction with Runtime
+func (tx *RemoveChainValidatorTx) Initialize(ctx context.Context) error {
 	// Initialize any context-dependent fields here
 	return nil
 }

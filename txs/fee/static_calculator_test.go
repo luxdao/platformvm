@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package fee
@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs"
 )
 
 func TestStaticCalculator(t *testing.T) {
@@ -22,9 +22,7 @@ func TestStaticCalculator(t *testing.T) {
 			require.NoError(err)
 
 			tx, err := txs.Parse(txs.Codec, txBytes)
-			if err != nil {
-				t.Skipf("skipping invalid tx encoding: %v", err)
-			}
+			require.NoError(err)
 
 			_, err = calculator.CalculateFee(tx.Unsigned)
 			require.ErrorIs(err, test.expectedStaticFeeErr)

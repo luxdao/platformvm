@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
@@ -8,18 +8,18 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luxfi/consensus/engine/chain/block"
+	"github.com/luxfi/vm/chain"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/log"
 	"github.com/luxfi/math/set"
-	platformblock "github.com/luxfi/platformvm/block"
-	"github.com/luxfi/platformvm/metrics"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/txs/executor"
-	"github.com/luxfi/platformvm/txs/fee"
-	"github.com/luxfi/platformvm/validators"
-	"github.com/luxfi/vm/txs/mempool"
+	platformblock "github.com/luxfi/node/vms/platformvm/block"
+	"github.com/luxfi/node/vms/platformvm/metrics"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs/executor"
+	"github.com/luxfi/node/vms/platformvm/txs/fee"
+	"github.com/luxfi/node/vms/platformvm/validators"
+	"github.com/luxfi/node/vms/txs/mempool"
 )
 
 var (
@@ -32,18 +32,18 @@ var (
 type Manager interface {
 	state.Versions
 
-	// Returns the ID of the most recently accepted block.
+	// Returns the ID of the most recently accepted chain.
 	LastAccepted() ids.ID
 
 	SetPreference(blkID ids.ID)
 	Preferred() ids.ID
 
-	GetBlock(blkID ids.ID) (block.Block, error)
+	GetBlock(blkID ids.ID) (chain.Block, error)
 	GetStatelessBlock(blkID ids.ID) (platformblock.Block, error)
-	NewBlock(platformblock.Block) block.Block
+	NewBlock(platformblock.Block) chain.Block
 
 	// VerifyTx verifies that the transaction can be issued based on the currently
-	// preferred state. This should *not* be used to verify transactions in a block.
+	// preferred state. This should *not* be used to verify transactions in a chain.
 	VerifyTx(tx *txs.Tx) error
 
 	// VerifyUniqueInputs verifies that the inputs are not duplicated in the
@@ -63,7 +63,7 @@ func NewManager(
 		Mempool:      mempool,
 		lastAccepted: lastAccepted,
 		state:        s,
-		ctx:          txExecutorBackend.Ctx,
+		rt:           txExecutorBackend.Runtime,
 		blkIDToState: map[ids.ID]*blockState{},
 	}
 
@@ -81,7 +81,7 @@ func NewManager(
 		preferred:         lastAccepted,
 		txExecutorBackend: txExecutorBackend,
 		validatorManager:  validatorManager,
-		Log:               log.NoLog{},
+		Log:               log.Noop(),
 	}
 }
 
@@ -96,7 +96,7 @@ type manager struct {
 	Log               log.Logger
 }
 
-func (m *manager) GetBlock(blkID ids.ID) (block.Block, error) {
+func (m *manager) GetBlock(blkID ids.ID) (chain.Block, error) {
 	blk, err := m.backend.GetBlock(blkID)
 	if err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (m *manager) GetStatelessBlock(blkID ids.ID) (platformblock.Block, error) {
 	return m.backend.GetBlock(blkID)
 }
 
-func (m *manager) NewBlock(blk platformblock.Block) block.Block {
+func (m *manager) NewBlock(blk platformblock.Block) chain.Block {
 	return &Block{
 		manager: m,
 		Block:   blk,
@@ -144,7 +144,7 @@ func (m *manager) VerifyTx(tx *txs.Tx) error {
 	}
 	err = executor.VerifyWarpMessages(
 		context.TODO(),
-		m.ctx.NetworkID,
+		m.rt.NetworkID,
 		m.validatorManager,
 		recommendedPChainHeight,
 		tx.Unsigned,
@@ -153,9 +153,19 @@ func (m *manager) VerifyTx(tx *txs.Tx) error {
 		return fmt.Errorf("failed verifying warp messages: %w", err)
 	}
 
-	stateDiff, err := state.NewDiff(m.preferred, m)
+	// Use preferred block for state diff. If preferred state isn't available
+	// (race between block acceptance and preference update), fall back to
+	// the last accepted block which always has committed state.
+	preferredID := m.preferred
+	stateDiff, err := state.NewDiff(preferredID, m)
 	if err != nil {
-		return fmt.Errorf("failed creating state diff: %w", err)
+		lastAccepted := m.state.GetLastAccepted()
+		if lastAccepted != preferredID {
+			stateDiff, err = state.NewDiff(lastAccepted, m)
+		}
+		if err != nil {
+			return fmt.Errorf("failed creating state diff: %w", err)
+		}
 	}
 
 	nextBlkTime, _, err := state.NextBlockTime(
@@ -172,7 +182,7 @@ func (m *manager) VerifyTx(tx *txs.Tx) error {
 		return fmt.Errorf("failed to advance the chain time: %w", err)
 	}
 
-	if timestamp := stateDiff.GetTimestamp(); m.txExecutorBackend.Config.UpgradeConfig.IsEtnaActivated(timestamp) {
+	{
 		complexity, err := fee.TxComplexity(tx.Unsigned)
 		if err != nil {
 			return fmt.Errorf("failed to calculate tx complexity: %w", err)
@@ -182,8 +192,8 @@ func (m *manager) VerifyTx(tx *txs.Tx) error {
 			return fmt.Errorf("failed to calculate tx gas: %w", err)
 		}
 
-		// TODO: After the mempool is updated, convert this check to use the
-		// maximum mempool capacity.
+		// Check against current fee state capacity. This is intentionally
+		// checked against the chain tip rather than mempool capacity.
 		feeState := stateDiff.GetFeeState()
 		if gas > feeState.Capacity {
 			return fmt.Errorf("tx exceeds current gas capacity: %d > %d", gas, feeState.Capacity)

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -10,8 +10,8 @@ import (
 
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/vm/components/lux"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/fx"
 )
 
 // ValidatorTx defines the interface for a validator transaction that supports

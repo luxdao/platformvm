@@ -1,10 +1,10 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
 
 import (
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 
 	"encoding/json"
 	"testing"
@@ -14,12 +14,12 @@ import (
 
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/fx/fxmock"
-	"github.com/luxfi/platformvm/stakeable"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/components/verify/verifymock"
+	"github.com/luxfi/node/vms/platformvm/fx/fxmock"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/components/verify/verifymock"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/utxo/secp256k1fx"
 	"github.com/luxfi/vm/types"
 )
 
@@ -32,7 +32,7 @@ func TestTransferChainOwnershipTxSerialization(t *testing.T) {
 		0x44, 0x55, 0x66, 0x77,
 	}
 
-	luxAssetID, err := ids.FromString("d1Rdokz7Vq8H5aczkwgkiPCCa6JME7yT2xpqgWTfFKWYVsGbG")
+	utxoAssetID, err := ids.FromString("d1Rdokz7Vq8H5aczkwgkiPCCa6JME7yT2xpqgWTfFKWYVsGbG")
 	require.NoError(err)
 
 	customAssetID := ids.ID{
@@ -68,7 +68,7 @@ func TestTransferChainOwnershipTxSerialization(t *testing.T) {
 							OutputIndex: 1,
 						},
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						In: &secp256k1fx.TransferInput{
 							Amt: constants.MilliLux,
@@ -94,17 +94,17 @@ func TestTransferChainOwnershipTxSerialization(t *testing.T) {
 		},
 	}
 	testChainID := ids.Empty // Use empty chain ID for serialization test to match expected bytes
-	ctx := &consensusctx.Context{
+	rt := &runtime.Runtime{
 		NetworkID: constants.MainnetID, // Must match tx.NetworkID
 
 		ChainID:  testChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	require.NoError(simpleTransferChainOwnershipTx.SyntacticVerify(ctx))
+	require.NoError(simpleTransferChainOwnershipTx.SyntacticVerify(rt))
 
 	expectedUnsignedSimpleTransferChainOwnershipTxBytes := []byte{
 		// Codec version
-		0x00, 0x00,
+		0x00, 0x01,
 		// TransferChainOwnershipTx Type ID
 		0x00, 0x00, 0x00, 0x21,
 		// Mainnet network ID
@@ -178,7 +178,7 @@ func TestTransferChainOwnershipTxSerialization(t *testing.T) {
 				Outs: []*lux.TransferableOutput{
 					{
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						Out: &stakeable.LockOut{
 							Locktime: 87654321,
@@ -218,7 +218,7 @@ func TestTransferChainOwnershipTxSerialization(t *testing.T) {
 							OutputIndex: 1,
 						},
 						Asset: lux.Asset{
-							ID: luxAssetID,
+							ID: utxoAssetID,
 						},
 						In: &secp256k1fx.TransferInput{
 							Amt: constants.Lux,
@@ -278,17 +278,17 @@ func TestTransferChainOwnershipTxSerialization(t *testing.T) {
 	}
 	lux.SortTransferableOutputs(complexTransferChainOwnershipTx.Outs, Codec)
 	utils.Sort(complexTransferChainOwnershipTx.Ins)
-	ctx2 := &consensusctx.Context{
+	rt2 := &runtime.Runtime{
 		NetworkID: constants.MainnetID,
 
 		ChainID:  testChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	require.NoError(complexTransferChainOwnershipTx.SyntacticVerify(ctx2))
+	require.NoError(complexTransferChainOwnershipTx.SyntacticVerify(rt2))
 
 	expectedUnsignedComplexTransferChainOwnershipTxBytes := []byte{
 		// Codec version
-		0x00, 0x00,
+		0x00, 0x01,
 		// TransferChainOwnershipTx Type ID
 		0x00, 0x00, 0x00, 0x21,
 		// Mainnet network ID
@@ -446,16 +446,16 @@ func TestTransferChainOwnershipTxSerialization(t *testing.T) {
 	require.NoError(err)
 	require.Equal(expectedUnsignedComplexTransferChainOwnershipTxBytes, unsignedComplexTransferChainOwnershipTxBytes)
 
-	// Remove aliaser as BCLookup field doesn't exist in consensus.Context
+	// Remove aliaser as BCLookup field doesn't exist in runtime.Runtime
 	// This functionality is now handled differently
 
-	ctx3 := &consensusctx.Context{
+	rt3 := &runtime.Runtime{
 		NetworkID: constants.MainnetID, // Must match tx.NetworkID for "P-lux1..." address encoding
 
 		ChainID:  testChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	unsignedComplexTransferChainOwnershipTx.InitCtx(ctx3)
+	unsignedComplexTransferChainOwnershipTx.InitRuntime(rt3)
 
 	unsignedComplexTransferChainOwnershipTxJSONBytes, err := json.MarshalIndent(unsignedComplexTransferChainOwnershipTx, "", "\t")
 	require.NoError(err)
@@ -559,7 +559,7 @@ func TestTransferChainOwnershipTxSyntacticVerify(t *testing.T) {
 		chainID   = ids.GenerateTestID()
 	)
 
-	ctx := &consensusctx.Context{
+	rt := &runtime.Runtime{
 		NetworkID: networkID,
 
 		ChainID: chainID,
@@ -570,7 +570,7 @@ func TestTransferChainOwnershipTxSyntacticVerify(t *testing.T) {
 		SyntacticallyVerified: true,
 	}
 	// Sanity check.
-	require.NoError(t, verifiedBaseTx.SyntacticVerify(ctx))
+	require.NoError(t, verifiedBaseTx.SyntacticVerify(rt))
 
 	// A BaseTx that passes syntactic verification.
 	validBaseTx := BaseTx{
@@ -580,7 +580,7 @@ func TestTransferChainOwnershipTxSyntacticVerify(t *testing.T) {
 		},
 	}
 	// Sanity check.
-	require.NoError(t, validBaseTx.SyntacticVerify(ctx))
+	require.NoError(t, validBaseTx.SyntacticVerify(rt))
 	// Make sure we're not caching the verification result.
 	require.False(t, validBaseTx.SyntacticallyVerified)
 
@@ -664,7 +664,7 @@ func TestTransferChainOwnershipTxSyntacticVerify(t *testing.T) {
 			ctrl := gomock.NewController(t)
 
 			tx := tt.txFunc(ctrl)
-			err := tx.SyntacticVerify(ctx)
+			err := tx.SyntacticVerify(rt)
 			require.ErrorIs(err, tt.expectedErr)
 			if tt.expectedErr != nil {
 				return

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package platformvm
@@ -10,9 +10,10 @@ import (
 
 	"github.com/luxfi/constants"
 	"github.com/luxfi/database"
+	"github.com/luxfi/vm/chain"
 )
 
-func (vm *VM) HealthCheck(context.Context) (interface{}, error) {
+func (vm *VM) HealthCheck(context.Context) (chain.HealthResult, error) {
 	localPrimaryValidator, err := vm.state.GetCurrentValidator(
 		constants.PrimaryNetworkID,
 		vm.nodeID,
@@ -23,7 +24,7 @@ func (vm *VM) HealthCheck(context.Context) (interface{}, error) {
 	case database.ErrNotFound:
 		vm.metrics.SetTimeUntilUnstake(0)
 	default:
-		return nil, fmt.Errorf("couldn't get current local validator: %w", err)
+		return chain.HealthResult{}, fmt.Errorf("couldn't get current local validator: %w", err)
 	}
 
 	for chainID := range vm.TrackedChains {
@@ -37,8 +38,8 @@ func (vm *VM) HealthCheck(context.Context) (interface{}, error) {
 		case database.ErrNotFound:
 			vm.metrics.SetTimeUntilNetUnstake(chainID, 0)
 		default:
-			return nil, fmt.Errorf("couldn't get current chain validator of %q: %w", chainID, err)
+			return chain.HealthResult{}, fmt.Errorf("couldn't get current chain validator of %q: %w", chainID, err)
 		}
 	}
-	return nil, nil
+	return chain.HealthResult{Healthy: true, Details: nil}, nil
 }

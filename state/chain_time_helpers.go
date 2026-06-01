@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package state
@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/luxfi/node/vms/components/gas"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/timer/mockable"
 	"github.com/luxfi/container/iterator"
 	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/timer/mockable"
-	"github.com/luxfi/vm/components/gas"
 
-	txfee "github.com/luxfi/platformvm/txs/fee"
-	validatorfee "github.com/luxfi/platformvm/validators/fee"
+	txfee "github.com/luxfi/node/vms/platformvm/txs/fee"
+	validatorfee "github.com/luxfi/node/vms/platformvm/validators/fee"
 )
 
 func NextBlockTime(
@@ -134,16 +134,11 @@ func getNextL1ValidatorEvictionTime(
 	return nextTime, nil
 }
 
-// PickFeeCalculator creates either a simple or a dynamic fee calculator,
-// depending on the active upgrade.
+// PickFeeCalculator returns the dynamic fee calculator; the legacy simple
+// (zero-fee) calculator is unreachable under activate-all-implicitly.
 //
 // PickFeeCalculator does not modify [state].
 func PickFeeCalculator(config *config.Internal, state Chain) txfee.Calculator {
-	timestamp := state.GetTimestamp()
-	if !config.UpgradeConfig.IsEtnaActivated(timestamp) {
-		return txfee.NewSimpleCalculator(0)
-	}
-
 	feeState := state.GetFeeState()
 	gasPrice := gas.CalculatePrice(
 		config.DynamicFeeConfig.MinPrice,

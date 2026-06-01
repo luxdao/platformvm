@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package fee
@@ -13,15 +13,15 @@ import (
 	"github.com/luxfi/codec"
 	"github.com/luxfi/crypto/secp256k1"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/signer"
-	"github.com/luxfi/platformvm/stakeable"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/warp/message"
-	"github.com/luxfi/vm/components/gas"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/components/verify"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/node/vms/components/gas"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/components/verify"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/warp/message"
+	"github.com/luxfi/node/vms/platformvm/fx"
+	"github.com/luxfi/node/vms/platformvm/signer"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 func TestTxComplexity_Individual(t *testing.T) {
@@ -33,9 +33,7 @@ func TestTxComplexity_Individual(t *testing.T) {
 			require.NoError(err)
 
 			tx, err := txs.Parse(txs.Codec, txBytes)
-			if err != nil {
-				t.Skipf("skipping invalid tx encoding: %v", err)
-			}
+			require.NoError(err)
 
 			// If the test fails, logging the transaction can be helpful for
 			// debugging.
@@ -75,9 +73,7 @@ func TestTxComplexity_Batch(t *testing.T) {
 		require.NoError(err)
 
 		tx, err := txs.Parse(txs.Codec, txBytes)
-		if err != nil {
-			t.Skipf("skipping invalid tx encoding: %v", err)
-		}
+		require.NoError(err)
 
 		unsignedTxs = append(unsignedTxs, tx.Unsigned)
 	}
@@ -96,9 +92,7 @@ func BenchmarkTxComplexity_Individual(b *testing.B) {
 			require.NoError(err)
 
 			tx, err := txs.Parse(txs.Codec, txBytes)
-			if err != nil {
-				b.Skipf("skipping invalid tx encoding: %v", err)
-			}
+			require.NoError(err)
 
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
@@ -121,9 +115,7 @@ func BenchmarkTxComplexity_Batch(b *testing.B) {
 		require.NoError(err)
 
 		tx, err := txs.Parse(txs.Codec, txBytes)
-		if err != nil {
-			b.Skipf("skipping invalid tx encoding: %v", err)
-		}
+		require.NoError(err)
 
 		unsignedTxs = append(unsignedTxs, tx.Unsigned)
 	}
@@ -357,15 +349,15 @@ func TestInputComplexity(t *testing.T) {
 	}
 }
 
-func TestConvertChainToL1ValidatorComplexity(t *testing.T) {
+func TestConvertNetworkToL1ValidatorComplexity(t *testing.T) {
 	tests := []struct {
 		name     string
-		vdr      txs.ConvertChainToL1Validator
+		vdr      txs.ConvertNetworkToL1Validator
 		expected gas.Dimensions
 	}{
 		{
 			name: "any can spend",
-			vdr: txs.ConvertChainToL1Validator{
+			vdr: txs.ConvertNetworkToL1Validator{
 				NodeID:                make([]byte, ids.NodeIDLen),
 				Signer:                signer.ProofOfPossession{},
 				RemainingBalanceOwner: message.PChainOwner{},
@@ -379,7 +371,7 @@ func TestConvertChainToL1ValidatorComplexity(t *testing.T) {
 		},
 		{
 			name: "single remaining balance owner",
-			vdr: txs.ConvertChainToL1Validator{
+			vdr: txs.ConvertNetworkToL1Validator{
 				NodeID: make([]byte, ids.NodeIDLen),
 				Signer: signer.ProofOfPossession{},
 				RemainingBalanceOwner: message.PChainOwner{
@@ -398,7 +390,7 @@ func TestConvertChainToL1ValidatorComplexity(t *testing.T) {
 		},
 		{
 			name: "single deactivation owner",
-			vdr: txs.ConvertChainToL1Validator{
+			vdr: txs.ConvertNetworkToL1Validator{
 				NodeID:                make([]byte, ids.NodeIDLen),
 				Signer:                signer.ProofOfPossession{},
 				RemainingBalanceOwner: message.PChainOwner{},
@@ -420,7 +412,7 @@ func TestConvertChainToL1ValidatorComplexity(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			require := require.New(t)
 
-			actual, err := ConvertChainToL1ValidatorComplexity(&test.vdr)
+			actual, err := ConvertNetworkToL1ValidatorComplexity(&test.vdr)
 			require.NoError(err)
 			require.Equal(test.expected, actual)
 

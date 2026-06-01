@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package config
@@ -10,7 +10,7 @@ import (
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/vm/chains"
+	"github.com/luxfi/node/chains"
 )
 
 var Default = Config{
@@ -26,15 +26,15 @@ var Default = Config{
 	NetToL1ConversionCacheSize:    4 * constants.MiB,
 	L1WeightsCacheSize:            16 * constants.KiB,
 	L1InactiveValidatorsCacheSize: 256 * constants.KiB,
-	L1NetIDNodeIDCacheSize:        16 * constants.KiB,
+	L1ChainIDNodeIDCacheSize:        16 * constants.KiB,
 	ChecksumsEnabled:              false,
 	MempoolPruneFrequency:         30 * time.Minute,
 	TxFee:                         constants.MilliLux,
 	CreateAssetTxFee:              constants.MilliLux,
 	CreateNetworkTxFee:            constants.Lux,
 	CreateChainTxFee:              constants.Lux,
-	AddPrimaryNetworkValidatorFee: 0,
-	AddPrimaryNetworkDelegatorFee: 0,
+	AddNetworkValidatorFee:        0,
+	AddNetworkDelegatorFee:        0,
 }
 
 // Config contains all of the user-configurable parameters of the PlatformVM.
@@ -51,7 +51,7 @@ type Config struct {
 	NetToL1ConversionCacheSize    int             `json:"chain-to-l1-conversion-cache-size"`
 	L1WeightsCacheSize            int             `json:"l1-weights-cache-size"`
 	L1InactiveValidatorsCacheSize int             `json:"l1-inactive-validators-cache-size"`
-	L1NetIDNodeIDCacheSize        int             `json:"l1-chain-id-node-id-cache-size"`
+	L1ChainIDNodeIDCacheSize      int             `json:"l1-chain-id-node-id-cache-size"`
 	ChecksumsEnabled              bool            `json:"checksums-enabled"`
 	MempoolPruneFrequency         time.Duration   `json:"mempool-prune-frequency"`
 	SybilProtectionEnabled        bool            `json:"sybil-protection-enabled"`
@@ -63,8 +63,8 @@ type Config struct {
 	CreateAssetTxFee              uint64 `json:"create-asset-tx-fee"`
 	CreateNetworkTxFee            uint64 `json:"create-network-tx-fee"`
 	CreateChainTxFee              uint64 `json:"create-chain-tx-fee"`
-	AddPrimaryNetworkValidatorFee uint64 `json:"add-primary-network-validator-fee"`
-	AddPrimaryNetworkDelegatorFee uint64 `json:"add-primary-network-delegator-fee"`
+	AddNetworkValidatorFee        uint64 `json:"add-network-validator-fee"`
+	AddNetworkDelegatorFee        uint64 `json:"add-network-delegator-fee"`
 }
 
 // GetConfig returns a Config from the provided json encoded bytes. If a

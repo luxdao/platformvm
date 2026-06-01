@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package warp
@@ -6,8 +6,8 @@ package warp
 import (
 	"fmt"
 
-	"github.com/luxfi/crypto/hash"
 	"github.com/luxfi/ids"
+	"github.com/luxfi/crypto/hash"
 )
 
 // UnsignedMessage defines the standard format for an unsigned Warp message.

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package airdrop
@@ -14,10 +14,10 @@ import (
 	"github.com/luxfi/geth/common"
 	"github.com/luxfi/geth/ethclient"
 
-	"github.com/luxfi/config"
 	"github.com/luxfi/database"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/log"
+	"github.com/luxfi/node/config"
 )
 
 var (

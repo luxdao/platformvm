@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -7,11 +7,11 @@ import (
 	"context"
 	"time"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/vm/components/lux"
+	lux "github.com/luxfi/utxo"
 )
 
 var _ UnsignedTx = (*AdvanceTimeTx)(nil)
@@ -37,7 +37,7 @@ func (tx *AdvanceTimeTx) Bytes() []byte {
 	return tx.unsignedBytes
 }
 
-func (*AdvanceTimeTx) InitCtx(*consensusctx.Context) {}
+func (*AdvanceTimeTx) InitRuntime(*runtime.Runtime) {}
 
 // Timestamp returns the time this block is proposing the chain should be set to
 func (tx *AdvanceTimeTx) Timestamp() time.Time {
@@ -52,7 +52,7 @@ func (*AdvanceTimeTx) Outputs() []*lux.TransferableOutput {
 	return nil
 }
 
-func (*AdvanceTimeTx) SyntacticVerify(*consensusctx.Context) error {
+func (*AdvanceTimeTx) SyntacticVerify(*runtime.Runtime) error {
 	return nil
 }
 
@@ -60,8 +60,8 @@ func (tx *AdvanceTimeTx) Visit(visitor Visitor) error {
 	return visitor.AdvanceTimeTx(tx)
 }
 
-// InitializeWithContext initializes the transaction with consensus context
-func (tx *AdvanceTimeTx) InitializeWithContext(ctx context.Context) error {
+// InitializeWithRuntime initializes the transaction with Runtime
+func (tx *AdvanceTimeTx) Initialize(ctx context.Context) error {
 	// Initialize any context-dependent fields here
 	return nil
 }

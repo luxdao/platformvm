@@ -1,103 +1,67 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package platformvm
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/gorilla/rpc/v2"
 	"github.com/luxfi/metric"
 
-	"github.com/luxfi/cache/lru"
 	"github.com/luxfi/codec"
 	"github.com/luxfi/codec/linearcodec"
-	consensusctx "github.com/luxfi/consensus/context"
-	"github.com/luxfi/consensus/core/interfaces"
-	consensusclock "github.com/luxfi/consensus/utils/timer/mockable"
-	validators "github.com/luxfi/consensus/validator"
-	"github.com/luxfi/consensus/validator/uptime"
-	consensusversion "github.com/luxfi/consensus/version"
+
 	"github.com/luxfi/constants"
 	"github.com/luxfi/database"
 	"github.com/luxfi/database/memdb"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/log"
-	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/block"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/network"
-	"github.com/luxfi/platformvm/reward"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/utxo"
-	"github.com/luxfi/platformvm/warp"
+	"github.com/luxfi/node/cache/lru"
+	"github.com/luxfi/node/utils/json"
+	"github.com/luxfi/node/version"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/block"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/fx"
+	"github.com/luxfi/node/vms/platformvm/network"
+	"github.com/luxfi/node/vms/platformvm/reward"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/utxo"
+	"github.com/luxfi/node/vms/platformvm/warp"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/timer/mockable"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/utils/json"
-	"github.com/luxfi/version"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/utxo/secp256k1fx"
+	validators "github.com/luxfi/validators"
+	"github.com/luxfi/validators/uptime"
+	vmcore "github.com/luxfi/vm"
 	extwarp "github.com/luxfi/warp"
 
-	consensuschain "github.com/luxfi/consensus/engine/chain"
-	consensusmanblock "github.com/luxfi/consensus/engine/chain/block"
-	blockbuilder "github.com/luxfi/platformvm/block/builder"
-	blockexecutor "github.com/luxfi/platformvm/block/executor"
-	platformvmmetrics "github.com/luxfi/platformvm/metrics"
-	txexecutor "github.com/luxfi/platformvm/txs/executor"
-	pmempool "github.com/luxfi/platformvm/txs/mempool"
-	pvalidators "github.com/luxfi/platformvm/validators"
-	txmempool "github.com/luxfi/vm/txs/mempool"
+	chainengine "github.com/luxfi/consensus/engine/chain"
+	blockbuilder "github.com/luxfi/node/vms/platformvm/block/builder"
+	blockexecutor "github.com/luxfi/node/vms/platformvm/block/executor"
+	platformvmmetrics "github.com/luxfi/node/vms/platformvm/metrics"
+	txexecutor "github.com/luxfi/node/vms/platformvm/txs/executor"
+	pmempool "github.com/luxfi/node/vms/platformvm/txs/mempool"
+	pvalidators "github.com/luxfi/node/vms/platformvm/validators"
+	txmempool "github.com/luxfi/node/vms/txs/mempool"
+	chain "github.com/luxfi/vm/chain"
 )
 
 var (
-	_ consensusmanblock.ChainVM                      = (*VM)(nil)
-	_ consensusmanblock.BuildBlockWithContextChainVM = (*VM)(nil)
-	_ consensuschain.BlockBuilder                    = (*VM)(nil) // For consensus engine integration
-	_ secp256k1fx.VM                                 = (*VM)(nil)
-	_ validators.State                               = (*VM)(nil)
+	_ chain.ChainVM                      = (*VM)(nil)
+	_ chain.BuildBlockWithRuntimeChainVM = (*VM)(nil)
+	_ chainengine.BlockBuilder           = (*VM)(nil) // For consensus engine integration
+	_ secp256k1fx.VM                     = (*VM)(nil)
+	_ validators.State                   = (*VM)(nil)
 )
-
-// appSenderAdapter adapts extwarp.Sender to the expected interface (for network.New)
-type appSenderAdapter struct {
-	extwarp.Sender
-}
-
-func (a *appSenderAdapter) SendAppRequest(ctx context.Context, nodeIDs set.Set[ids.NodeID], requestID uint32, appRequestBytes []byte) error {
-	return a.Sender.SendRequest(ctx, nodeIDs, requestID, appRequestBytes)
-}
-
-func (a *appSenderAdapter) SendAppResponse(ctx context.Context, nodeID ids.NodeID, requestID uint32, appResponseBytes []byte) error {
-	return a.Sender.SendResponse(ctx, nodeID, requestID, appResponseBytes)
-}
-
-func (a *appSenderAdapter) SendAppGossip(ctx context.Context, nodeIDs set.Set[ids.NodeID], appGossipBytes []byte) error {
-	config := extwarp.SendConfig{
-		NodeIDs: nodeIDs,
-	}
-	return a.Sender.SendGossip(ctx, config, appGossipBytes)
-}
-
-func (a *appSenderAdapter) SendAppError(ctx context.Context, nodeID ids.NodeID, requestID uint32, errorCode int32, errorMessage string) error {
-	return a.Sender.SendError(ctx, nodeID, requestID, errorCode, errorMessage)
-}
-
-func (a *appSenderAdapter) SendAppGossipSpecific(ctx context.Context, nodeIDs set.Set[ids.NodeID], appGossipBytes []byte) error {
-	config := extwarp.SendConfig{
-		NodeIDs: nodeIDs,
-	}
-	return a.Sender.SendGossip(ctx, config, appGossipBytes)
-}
 
 // warpSignerAdapter adapts extwarp.Signer to internal warp.Signer
 type warpSignerAdapter struct {
@@ -122,25 +86,21 @@ type VM struct {
 	metrics platformvmmetrics.Metrics
 
 	// Used to get time. Useful for faking time during tests.
-	consensusClock consensusclock.Clock
-	nodeClock      mockable.Clock
+	nodeClock mockable.Clock
 
 	uptimeManager uptime.Calculator
+	tracker       *uptimeTracker
 
-	// The context of this vm
-	ctx *consensusctx.Context
-	db  database.Database
+	// The runtime wiring of this vm
+	rt *runtime.Runtime
+	db database.Database
 
 	// Additional fields needed for platformvm
-	log        log.Logger
-	nodeID     ids.NodeID
-	lock       sync.RWMutex
-	luxAssetID ids.ID
-	chainID    ids.ID
-	// bcLookup     consensus.AliasLookup
-	// sharedMemory consensus.SharedMemory
-	chainDataDir string
-
+	log      log.Logger
+	nodeID   ids.NodeID
+	lock     sync.RWMutex
+	utxoAssetID ids.ID
+	chainID  ids.ID
 	state state.State
 
 	fx            fx.Fx
@@ -163,101 +123,77 @@ type VM struct {
 
 	// toEngine is the channel to send messages to the consensus engine
 	// This is used to notify the engine when there are pending transactions
-	toEngine chan<- consensusmanblock.Message
+	toEngine chan<- vmcore.Message
 }
 
-// GetChainID returns the chain ID of this VM
-func (vm *VM) GetChainID(context.Context) (ids.ID, error) {
-	return constants.PlatformChainID, nil
+// GetChainID returns the chain ID for a given network ID
+func (vm *VM) GetChainID(netID ids.ID) (ids.ID, error) {
+	// For P-chain, chain ID is the same as netID or can be constant
+	return netID, nil
+}
+
+// GetNetworkID returns the network ID for a given chain ID
+func (vm *VM) GetNetworkID(chainID ids.ID) (ids.ID, error) {
+	// For P-chain, network ID lookup from chain ID
+	if chainID == constants.PlatformChainID {
+		return constants.PrimaryNetworkID, nil
+	}
+	return chainID, nil
 }
 
 // Initialize this blockchain.
 // [vm.ChainManager] and [vm.vdrMgr] must be set before this function is called.
 func (vm *VM) Initialize(
 	ctx context.Context,
-	chainCtxIntf interface{},
-	dbManagerIntf interface{},
-	genesisBytes []byte,
-	upgradeBytes []byte,
-	configBytes []byte,
-	toEngineIntf interface{},
-	fxsIntf []interface{},
-	appSenderIntf interface{},
+	init vmcore.Init,
 ) error {
-	// Extract chain context
-	var chainCtx *consensusctx.Context
-	if chainCtxIntf != nil {
-		var ok bool
-		chainCtx, ok = chainCtxIntf.(*consensusctx.Context)
-		if !ok {
-			return fmt.Errorf("invalid chain context type")
-		}
-	} else {
-		// Create a minimal context if none provided
-		chainCtx = &consensusctx.Context{
+	// Extract chain runtime
+	chainRuntime := init.Runtime
+	if chainRuntime == nil {
+		// Create a minimal runtime if none provided
+		chainRuntime = &runtime.Runtime{
 			NetworkID: 1,
 			ChainID:   constants.PlatformChainID,
 		}
 	}
+	// chainRuntime is passed through to sub-components that need it;
+	// PlatformVM configures itself from the VMInit struct directly.
+	_ = chainRuntime
 
-	// DBManager is an interface, we'll handle it as such
-	dbManager := dbManagerIntf
-
-	// Handle the message channel - it's passed as interface{}
-	// Store the toEngine channel for notifying the consensus engine about pending transactions
-	// The channel may be passed as bidirectional (chan T) or send-only (chan<- T)
-	// Note: Logging is deferred until after vm.log is set up
-	var toEngineChannelType string
-	if toEngineIntf != nil {
-		// Try bidirectional channel first (what manager.go actually passes)
-		if toEngine, ok := toEngineIntf.(chan consensusmanblock.Message); ok {
-			vm.toEngine = toEngine
-			toEngineChannelType = "bidirectional"
-		} else if toEngine, ok := toEngineIntf.(chan<- consensusmanblock.Message); ok {
-			// Also accept send-only channel for flexibility
-			vm.toEngine = toEngine
-			toEngineChannelType = "send-only"
-		} else {
-			toEngineChannelType = "failed"
-		}
+	// DBManager is handled via init.DB usually, but PlatformVM seems to have complex logic around finding existing chains via dbManagerIntf?
+	// The original code used dbManagerIntf (param 2) to check for existing DBs.
+	// VMInit.DB is strictly database.Database.
+	// If the caller (node/main) is passing the same object, we should use init.DB.
+	// However, the original code had a fallback logic and "manager" logic.
+	// Let's assume init.DB is the correct DB to use.
+	vm.db = init.DB
+	if vm.db == nil {
+		vm.db = memdb.New()
 	}
 
-	// Handle fxs - for now we'll skip type assertions as they're not critical
-	_ = fxsIntf
+	// Handle the message channel
+	vm.toEngine = init.ToEngine
 
 	// Handle appSender
-	var appSender extwarp.Sender
-	if appSenderIntf != nil {
-		var ok bool
-		appSender, ok = appSenderIntf.(extwarp.Sender)
-		if !ok {
-			return fmt.Errorf("invalid app sender type")
-		}
-	}
-	// Initialize logger from chain context
-	if chainCtx != nil && chainCtx.Log != nil {
-		if logger, ok := chainCtx.Log.(log.Logger); ok {
+	appSender := init.Sender
+
+	// Initialize logger from chain runtime.
+	if init.Log != nil {
+		vm.log = init.Log
+	} else if init.Runtime != nil && init.Runtime.Log != nil {
+		if logger, ok := init.Runtime.Log.(log.Logger); ok && !logger.IsZero() {
 			vm.log = logger
 		} else {
-			vm.log = log.NoLog{}
+			vm.log = log.Noop()
 		}
 	} else {
-		vm.log = log.NoLog{}
+		vm.log = log.Noop()
 	}
 	vm.log.Info("initializing platform chain")
 
-	// Log deferred toEngine channel status now that logger is set up
-	if toEngineChannelType != "" {
-		if toEngineChannelType == "failed" {
-			vm.log.Warn("toEngine channel type assertion failed - notifications will not work")
-		} else {
-			vm.log.Info("toEngine channel set", log.String("type", toEngineChannelType))
-		}
-	}
-
 	// Log initialization parameters
 
-	execConfig, err := config.GetConfig(configBytes)
+	execConfig, err := config.GetConfig(init.Config)
 	if err != nil {
 		return fmt.Errorf("failed to get execution config: %w", err)
 	}
@@ -267,22 +203,9 @@ func (vm *VM) Initialize(
 	execConfig.SybilProtectionEnabled = vm.SybilProtectionEnabled
 	vm.log.Info("using VM execution config", "config", execConfig)
 
-	// Get metrics registerer from chain context, or create new one if not available
-	var registerer metric.Registry
-	if chainCtx != nil && chainCtx.Metrics != nil {
-		if reg, ok := chainCtx.Metrics.(metric.Registry); ok {
-			registerer = reg
-			if registerer == nil {
-				registerer = metric.NewRegistry()
-			}
-		} else {
-			// Create new registerer if chainCtx.Metrics is not a Registry
-			registerer = metric.NewRegistry()
-		}
-	} else {
-		// Create new registerer if chainCtx.Metrics is nil
-		registerer = metric.NewRegistry()
-	}
+	// Create metrics registry - always use new registry as runtime.Metrics
+	// interface is incompatible with metric.Registry due to different Register signatures
+	registerer := metric.NewRegistry()
 
 	// Initialize platformvm-specific metrics
 	vm.metrics, err = platformvmmetrics.New(registerer)
@@ -293,38 +216,27 @@ func (vm *VM) Initialize(
 
 	// Create metric interface for state
 
-	// Set consensus context
-	vm.ctx = chainCtx
+	// Set Runtime
+	vm.rt = init.Runtime
 
-	// Initialize utxo.XAssetID from the context
-	utxo.XAssetID = chainCtx.XAssetID
+	// Set nodeID from runtime - this is critical for validator checks
+	vm.nodeID = init.Runtime.NodeID
+	vm.log.Info("platformvm initialized with node ID", "nodeID", vm.nodeID)
 
-	// Initialize vm.luxAssetID for GetStakingAssetID API
-	// Use LUXAssetID if set, otherwise fall back to XAssetID
-	if chainCtx.XAssetID != ids.Empty {
-		vm.luxAssetID = chainCtx.XAssetID
+	// Initialize utxo.UTXOAssetID from the context
+	utxo.UTXOAssetID = init.Runtime.UTXOAssetID
+
+	// Initialize vm.utxoAssetID for GetStakingAssetID API
+	// Use LUXAssetID if set, otherwise fall back to UTXOAssetID
+	if init.Runtime.UTXOAssetID != ids.Empty {
+		vm.utxoAssetID = init.Runtime.UTXOAssetID
 	} else {
-		vm.luxAssetID = chainCtx.XAssetID
+		vm.utxoAssetID = init.Runtime.UTXOAssetID
 	}
 
 	// Get the current database from the DBManager
 	// Since DBManager is now an interface{}, we need to handle it differently
-	if dbManager != nil {
-		// Try to get a database from the manager using reflection or type assertion
-		// Check if it has a Current() method
-		if dbMgr, ok := dbManager.(interface{ Current() database.Database }); ok {
-			vm.db = dbMgr.Current()
-		} else if db, ok := dbManager.(database.Database); ok {
-			// If it's already a database, use it directly
-			vm.db = db
-		} else {
-			// If we can't get a database from the manager, create a memory database
-			vm.db = memdb.New()
-		}
-	} else {
-		// Create a memory database as fallback
-		vm.db = memdb.New()
-	}
+	// logic simplified as we now just trust init.DB or fallback to memdb if nil above
 
 	// Note: this codec is never used to serialize anything
 	vm.codecRegistry = linearcodec.NewDefault()
@@ -336,17 +248,17 @@ func (vm *VM) Initialize(
 	rewards := reward.NewCalculator(vm.RewardConfig)
 
 	vm.log.Info("Creating Platform VM state",
-		"genesisLen", len(genesisBytes),
+		"genesisLen", len(init.Genesis),
 	)
 
 	vm.state, err = state.New(
 		vm.db,
-		genesisBytes,
+		init.Genesis,
 		registerer,
 		vm.Internal.Validators,
 		vm.Internal.UpgradeConfig,
 		execConfig,
-		vm.ctx,
+		vm.rt,
 		vm.metrics,
 		rewards,
 	)
@@ -366,7 +278,7 @@ func (vm *VM) Initialize(
 
 	txExecutorBackend := &txexecutor.Backend{
 		Config:       &vm.Internal,
-		Ctx:          vm.ctx,
+		Runtime:      vm.rt,
 		Clk:          &vm.nodeClock,
 		Fx:           vm.fx,
 		FlowChecker:  utxoHandler,
@@ -380,6 +292,13 @@ func (vm *VM) Initialize(
 		return fmt.Errorf("failed to create mempool: %w", err)
 	}
 
+	// Install the chain-wide credential-admission policy (F102 close-out).
+	// SecurityProfile is nil for legacy/classical-compat networks; the
+	// mempool gate is a no-op in that case. For strict-PQ networks the
+	// gate refuses any tx whose credentials carry an unwrapped classical
+	// secp256k1 entry not named in the registry allow-list.
+	mempool.SetAuthPolicy(vm.SecurityProfile, vm.ClassicalCompatRegistry)
+
 	vm.manager = blockexecutor.NewManager(
 		mempool,
 		vm.metrics,
@@ -389,15 +308,16 @@ func (vm *VM) Initialize(
 	)
 
 	txVerifier := network.NewLockedTxVerifier(&vm.lock, vm.manager)
-	// Create wrapper for AppSender to adapt consensusmanblock.AppSender to network expected interface
-	adaptedAppSender := &appSenderAdapter{appSender}
+	// Create wrapper for Sender to adapt chain.Sender to network expected interface
+	// Create wrapper for Sender to adapt chain.Sender to network expected interface
+	// adaptedSender := &appSenderAdapter{appSender}
 
 	// Type assert WarpSigner (may be nil for Platform chain)
 	var warpSigner warp.Signer
-	if chainCtx.WarpSigner != nil {
-		extSigner, ok := chainCtx.WarpSigner.(extwarp.Signer)
+	if init.Runtime.WarpSigner != nil {
+		extSigner, ok := init.Runtime.WarpSigner.(extwarp.Signer)
 		if !ok {
-			return fmt.Errorf("invalid warp signer type: %T", chainCtx.WarpSigner)
+			return fmt.Errorf("invalid warp signer type: %T", init.Runtime.WarpSigner)
 		}
 		// Wrap external signer with adapter for internal interface
 		warpSigner = &warpSignerAdapter{extSigner: extSigner}
@@ -419,8 +339,8 @@ func (vm *VM) Initialize(
 		txVerifier,
 		mempool,
 		txExecutorBackend.Config.PartialSyncPrimaryNetwork,
-		adaptedAppSender,
-		&chainCtx.Lock,
+		appSender,
+		&init.Runtime.Lock,
 		vm.state,
 		warpSigner,
 		registerer,
@@ -529,150 +449,6 @@ func (vm *VM) pruneMempool() error {
 	return nil
 }
 
-// checkExistingChains looks for existing blockchain data and registers them
-func (vm *VM) checkExistingChains() error {
-	// Scan chainData directory for existing chains
-	// We need the parent chainData directory, not the P-Chain specific one
-	chainDataDir := filepath.Dir(vm.chainDataDir)
-	vm.log.Info("checking for existing chains in chainData directory",
-		"chainDataDir", chainDataDir,
-	)
-
-	entries, err := os.ReadDir(chainDataDir)
-	if err != nil {
-		vm.log.Info("chainData directory read error",
-			"error", err,
-		)
-		// Directory might not exist yet, that's ok
-		return nil
-	}
-
-	vm.log.Info("found chainData entries",
-		"count", len(entries),
-	)
-
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
-		vm.log.Info("checking chainData entry",
-			"name", entry.Name(),
-		)
-
-		// Try to parse as chain ID
-		chainID, err := ids.FromString(entry.Name())
-		if err != nil {
-			vm.log.Debug("failed to parse chain ID",
-				"name", entry.Name(),
-				"error", err,
-			)
-			continue
-		}
-
-		// Check if this chain has a config.json indicating it's an EVM chain
-		configPath := filepath.Join(chainDataDir, entry.Name(), "config.json")
-		configData, err := os.ReadFile(configPath)
-		if err != nil {
-			continue
-		}
-
-		// Determine VM type based on directory contents
-		var vmID ids.ID
-		var netID ids.ID = constants.PrimaryNetworkID // Default to primary network
-
-		// Check for EVM chain (C-Chain)
-		if bytes.Contains(configData, []byte("chain-id")) || bytes.Contains(configData, []byte("chainId")) {
-			vmID = constants.EVMID
-			vm.log.Info("detected EVM chain from config",
-				"chainID", chainID.String(),
-			)
-		} else {
-			// Check for other VM types by looking at other files
-			// For now, we'll skip non-EVM chains
-			vm.log.Debug("skipping non-EVM chain",
-				"chainID", chainID.String(),
-			)
-			continue
-		}
-
-		// Check if we need to determine net ID from somewhere
-		// For now, assume primary network for orphaned chains
-
-		// Check if this chain is already known
-		chains, err := vm.state.GetChains(netID)
-		if err != nil {
-			vm.log.Warn("failed to get chains for chain",
-				"netID", netID.String(),
-				"error", err,
-			)
-			continue
-		}
-
-		chainExists := false
-		for _, chain := range chains {
-			if chain.ID() == chainID {
-				chainExists = true
-				break
-			}
-		}
-
-		if !chainExists {
-			// This is an orphaned chain, queue it for creation
-			vm.log.Info("found orphaned chain, queuing for creation",
-				"chainID", chainID.String(),
-				"vmID", vmID.String(),
-				"netID", netID.String(),
-				"path", filepath.Join(chainDataDir, entry.Name()),
-			)
-
-			// For existing chains, we need to provide a minimal but valid genesis
-			// The EVM will match this against the existing chain data
-			// Extract chainId from config if possible
-			// 			var chainIDNum uint64 = 96369 // default
-			// 			if bytes.Contains(configData, []byte(`"chainId": 96369`)) || bytes.Contains(configData, []byte(`"chainId":96369`)) {
-			// 				chainIDNum = 96369
-			// 			}
-
-			// 			minimalGenesis := fmt.Sprintf(`{
-			// 				"config": {
-			// 					"chainId": %d,
-			// 					"homesteadBlock": 0,
-			// 					"eip150Block": 0,
-			// 					"eip155Block": 0,
-			// 					"eip158Block": 0,
-			// 					"byzantiumBlock": 0,
-			// 					"constantinopleBlock": 0,
-			// 					"petersburgBlock": 0,
-			// 					"istanbulBlock": 0,
-			// 					"muirGlacierBlock": 0,
-			// 					"evmTimestamp": 0,
-			// 					"feeConfig": {
-			// 						"gasLimit": 8000000,
-			// 						"targetBlockRate": 2,
-			// 						"minBaseFee": 25000000000,
-			// 						"targetGas": 15000000,
-			// 						"baseFeeChangeDenominator": 36,
-			// 						"minBlockGasCost": 0,
-			// 						"maxBlockGasCost": 1000000,
-			// 						"blockGasCostStep": 200000
-			// 					}
-			// 				},
-			// 				"gasLimit": "0x7a1200",
-			// 				"difficulty": "0x0",
-			// 				"alloc": {}
-			// 			}`, chainIDNum)
-
-			// 			vm.Internal.QueueExistingChainWithGenesis(chainID, netID, vmID, []byte(minimalGenesis))
-		} else {
-			vm.log.Debug("chain already registered",
-				"chainID", chainID.String(),
-			)
-		}
-	}
-	return nil
-}
-
 // Create all chains that exist that this node validates.
 func (vm *VM) initBlockchains() error {
 	if vm.Internal.PartialSyncPrimaryNetwork {
@@ -681,17 +457,10 @@ func (vm *VM) initBlockchains() error {
 		return err
 	}
 
-	// Check if C-Chain needs to be created with migrated data
-	// This handles the case where we have migrated blockchain data but no CreateChainTx
-	if err := vm.createCChainIfNeeded(); err != nil {
-		vm.log.Error("Failed to create C-Chain with migrated data", "error", err)
-		// Don't fail initialization, just log the error
-	}
-
 	// When TrackAllChains is enabled OR SybilProtection is disabled,
 	// create chains for ALL chains in state
 	if vm.TrackAllChains || !vm.SybilProtectionEnabled {
-		netIDs, err := vm.state.GetNetIDs()
+		netIDs, err := vm.state.GetChainIDs()
 		if err != nil {
 			return err
 		}
@@ -700,96 +469,56 @@ func (vm *VM) initBlockchains() error {
 				return err
 			}
 		}
-	} else if vm.SybilProtectionEnabled {
-		// Only create chains for explicitly tracked chains
+	} else if vm.SybilProtectionEnabled && len(vm.TrackedChains) > 0 {
+		// TrackedChains may contain either chain IDs or blockchain IDs.
+		// Try each as a chain ID first; if no chains found, scan all
+		// chains for blockchains matching the tracked ID.
+		resolved := make(map[ids.ID]bool) // chain IDs to create
+		unresolved := make(map[ids.ID]bool)
+
 		for chainID := range vm.TrackedChains {
-			if err := vm.createNet(chainID); err != nil {
+			chains, err := vm.state.GetChains(chainID)
+			if err != nil {
+				return err
+			}
+			if len(chains) > 0 {
+				// It's a chain ID
+				resolved[chainID] = true
+			} else {
+				// May be a blockchain ID - need reverse lookup
+				unresolved[chainID] = true
+			}
+		}
+
+		// Resolve blockchain IDs by scanning all chains
+		if len(unresolved) > 0 {
+			netIDs, err := vm.state.GetChainIDs()
+			if err != nil {
+				return err
+			}
+			for _, netID := range netIDs {
+				chains, err := vm.state.GetChains(netID)
+				if err != nil {
+					return err
+				}
+				for _, chain := range chains {
+					if unresolved[chain.ID()] {
+						resolved[netID] = true
+						delete(unresolved, chain.ID())
+					}
+				}
+				if len(unresolved) == 0 {
+					break
+				}
+			}
+		}
+
+		for netID := range resolved {
+			if err := vm.createNet(netID); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
-}
-
-// createCChainIfNeeded creates the C-Chain if we have migrated data but no CreateChainTx
-func (vm *VM) createCChainIfNeeded() error {
-	// Check if C-Chain data exists in the chains directory
-	// Note: This is the actual blockchain ID generated for C-Chain
-	cChainID, _ := ids.FromString("2DZ8vjwArzfrRph2aFK7Zm9YLhx6PRuZqasVPQFH")
-	// Use the data directory from the node configuration
-	dataDir := os.Getenv("HOME") + "/.luxd"
-	chainDataPath := filepath.Join(dataDir, "chains", cChainID.String())
-
-	if _, err := os.Stat(chainDataPath); os.IsNotExist(err) {
-		// No C-Chain data, nothing to do
-		vm.log.Debug("No C-Chain data found, skipping creation")
-		return nil
-	}
-
-	// Check if C-Chain is already registered
-	chains, err := vm.state.GetChains(constants.PrimaryNetworkID)
-	if err != nil {
-		return fmt.Errorf("failed to get chains: %w", err)
-	}
-
-	for _, chain := range chains {
-		if chain.ID() == cChainID {
-			// C-Chain already exists
-			vm.log.Debug("C-Chain already registered", "chainID", cChainID)
-			return nil
-		}
-	}
-
-	// C-Chain data exists but not registered, create it
-	vm.log.Info("Creating C-Chain with migrated data",
-		"chainID", cChainID,
-		"vmID", constants.EVMID,
-		"dataPath", chainDataPath,
-	)
-
-	// Create minimal genesis for the migrated C-Chain
-	// This matches the migrated blockchain data at height 1,082,780
-	// 	genesisBytes := []byte(`{
-	// 		"config": {
-	// 			"chainId": 96369,
-	// 			"homesteadBlock": 0,
-	// 			"eip150Block": 0,
-	// 			"eip155Block": 0,
-	// 			"eip158Block": 0,
-	// 			"byzantiumBlock": 0,
-	// 			"constantinopleBlock": 0,
-	// 			"petersburgBlock": 0,
-	// 			"istanbulBlock": 0,
-	// 			"muirGlacierBlock": 0,
-	// 			"berlinBlock": 0,
-	// 			"londonBlock": 0,
-	// 			"shanghaiTime": 1607144400,
-	// 			"cancunTime": 253399622400,
-	// 			"terminalTotalDifficulty": 0,
-	// 			"terminalTotalDifficultyPassed": true
-	// 		},
-	// 		"nonce": "0x0",
-	// 		"timestamp": "0x672485c2",
-	// 		"gasLimit": "0xb71b00",
-	// 		"difficulty": "0x0",
-	// 		"alloc": {
-	// 			"0x9011E888251AB053B7bD1cdB598Db4f9DEd94714": {
-	// 				"balance": "0x193e5939a08ce9dbd480000000"
-	// 			}
-	// 		},
-	// 		"useMigratedData": true
-	// 	}`)
-
-	// Queue the C-Chain for creation
-	// vm.Internal.QueueExistingChainWithGenesis(
-	// 	cChainID,
-	// 	constants.PrimaryNetworkID,
-	// 	constants.EVMID,
-	// 	genesisBytes,
-	// )
-
-	// vm.log.Info("C-Chain queued for creation with migrated data")
-
 	return nil
 }
 
@@ -828,21 +557,12 @@ func (vm *VM) onReady() error {
 		return err
 	}
 
-	// 	if !vm.uptimeManager.StartedTracking() {
-	// 		primaryVdrIDs := vm.Validators.GetValidatorIDs(constants.PrimaryNetworkID)
-	// 		if err := vm.uptimeManager.StartTracking(primaryVdrIDs); err != nil {
-	// 			return err
-	// 		}
-	// 	}
-
-	// Validator logging is not needed for minimal implementation
-	// vl := validators.NewLogger(vm.log, constants.PrimaryNetworkID, vm.nodeID)
-	// vm.Validators.RegisterSetCallbackListener(constants.PrimaryNetworkID, vl)
-
-	// for chainID := range vm.TrackedChains {
-	// 	vl := validators.NewLogger(vm.log, chainID, vm.ctx.NodeID)
-	// 	vm.Validators.RegisterSetCallbackListener(chainID, vl)
-	// }
+	// Create and register the real uptime tracker for the primary network.
+	vm.tracker = newUptimeTracker(vm.state, constants.PrimaryNetworkID, vm.nodeClock.Time)
+	if err := vm.UptimeLockedCalculator.SetCalculator(constants.PrimaryNetworkID, vm.tracker); err != nil {
+		return err
+	}
+	vm.log.Info("uptime tracker registered for primary network")
 
 	// Commit state BEFORE starting background goroutines to avoid race conditions
 	// between state readers (forwardNotifications) and state writers (Commit)
@@ -865,14 +585,13 @@ func (vm *VM) onReady() error {
 }
 
 func (vm *VM) SetState(_ context.Context, stateNum uint32) error {
-	state := interfaces.State(stateNum)
-	switch state {
-	case interfaces.Bootstrapping:
+	switch vmcore.State(stateNum) {
+	case vmcore.Bootstrapping:
 		return vm.onBootstrapStarted()
-	case interfaces.Ready:
+	case vmcore.Ready:
 		return vm.onReady()
 	default:
-		return fmt.Errorf("unknown state: %v", state)
+		return nil
 	}
 }
 
@@ -884,16 +603,14 @@ func (vm *VM) Shutdown(context.Context) error {
 
 	vm.onShutdownCtxCancel()
 
-	// 	if vm.uptimeManager.StartedTracking() {
-	// 		primaryVdrIDs := vm.Validators.GetValidatorIDs(constants.PrimaryNetworkID)
-	// 		if err := vm.uptimeManager.StopTracking(primaryVdrIDs); err != nil {
-	// 			return err
-	// 		}
-	//
-	// 		if err := vm.state.Commit(); err != nil {
-	// 			return err
-	// 		}
-	// 	}
+	if vm.tracker != nil {
+		if err := vm.tracker.Shutdown(); err != nil {
+			return err
+		}
+		if err := vm.state.Commit(); err != nil {
+			return err
+		}
+	}
 
 	var errs []error
 	if vm.state != nil {
@@ -906,17 +623,17 @@ func (vm *VM) Shutdown(context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (vm *VM) ParseBlock(_ context.Context, b []byte) (consensusmanblock.Block, error) {
+func (vm *VM) ParseBlock(_ context.Context, b []byte) (chain.Block, error) {
 	// Note: blocks to be parsed are not verified, so we must used blocks.Codec
 	// rather than blocks.GenesisCodec
 	statelessBlk, err := block.Parse(block.Codec, b)
 	if err != nil {
 		return nil, err
 	}
-	return vm.manager.NewBlock(statelessBlk), nil
+	return wrapBlock(vm.manager.NewBlock(statelessBlk)), nil
 }
 
-func (vm *VM) GetBlock(_ context.Context, blkID ids.ID) (consensusmanblock.Block, error) {
+func (vm *VM) GetBlock(_ context.Context, blkID ids.ID) (chain.Block, error) {
 	return vm.manager.GetBlock(blkID)
 }
 
@@ -925,10 +642,10 @@ func (vm *VM) LastAccepted(context.Context) (ids.ID, error) {
 	return vm.manager.LastAccepted(), nil
 }
 
-// BuildBlock implements consensuschain.BlockBuilder for consensus engine integration.
+// BuildBlock implements chainengine.BlockBuilder for consensus engine integration.
 // This method is required for the consensus engine to be able to build new P-chain blocks.
 // It delegates to the embedded Builder which handles the actual block construction.
-func (vm *VM) BuildBlock(ctx context.Context) (consensusmanblock.Block, error) {
+func (vm *VM) BuildBlock(ctx context.Context) (chain.Block, error) {
 	if vm.Builder == nil {
 		return nil, errors.New("block builder not initialized")
 	}
@@ -962,15 +679,9 @@ func (vm *VM) forwardNotifications() {
 			continue
 		}
 
-		// Convert consensuscore.Message to consensusmanblock.Message
-		// Both use uint32 for the message type (PendingTxs = 0)
-		engineMsg := consensusmanblock.Message{
-			Type: consensusmanblock.MessageType(msg.Type),
-		}
-
 		// Send to the consensus engine (non-blocking to avoid deadlocks)
 		select {
-		case vm.toEngine <- engineMsg:
+		case vm.toEngine <- msg:
 			vm.log.Debug("forwarded pending txs notification to consensus engine",
 				log.Uint32("type", uint32(msg.Type)))
 		case <-vm.onShutdownCtx.Done():
@@ -1018,7 +729,7 @@ func (l *lazyHandlerWrapper) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Create the service with fully initialized VM
 		service := &Service{
 			vm:                    l.vm,
-			addrManager:           lux.NewAddressManager(l.vm.ctx),
+			addrManager:           lux.NewAddressManager(l.vm.rt),
 			stakerAttributesCache: lru.NewCache[ids.ID, *stakerAttributes](stakerAttributesCacheSize),
 		}
 
@@ -1054,29 +765,19 @@ func (vm *VM) CreateHandlers(context.Context) (map[string]http.Handler, error) {
 	}, nil
 }
 
-func (vm *VM) Connected(ctx context.Context, nodeID ids.NodeID, nodeVersion interface{}) error {
-	// Uptime tracking Connect is no longer available on Calculator interface
-	// if err := vm.uptimeManager.Connect(nodeID); err != nil {
-	//	return err
-	// }
-
-	// Type assert nodeVersion to *consensusversion.Application
-	var versionApp *consensusversion.Application
-	if nodeVersion != nil {
-		var ok bool
-		versionApp, ok = nodeVersion.(*consensusversion.Application)
-		if !ok {
-			return fmt.Errorf("invalid node version type: %T", nodeVersion)
-		}
+func (vm *VM) Connected(ctx context.Context, nodeID ids.NodeID, nodeVersion *chain.VersionInfo) error {
+	if vm.tracker != nil {
+		vm.tracker.Connect(nodeID)
 	}
-	return vm.Network.Connected(ctx, nodeID, versionApp)
+	return vm.Network.Connected(ctx, nodeID, nodeVersion)
 }
 
 func (vm *VM) Disconnected(ctx context.Context, nodeID ids.NodeID) error {
-	// Uptime tracking is handled by NoOpCalculator for now
-	// if err := vm.uptimeManager.Disconnect(nodeID); err != nil {
-	//	return err
-	// }
+	if vm.tracker != nil {
+		if err := vm.tracker.Disconnect(nodeID); err != nil {
+			return err
+		}
+	}
 	if err := vm.state.Commit(); err != nil {
 		return err
 	}
@@ -1112,23 +813,35 @@ func (vm *VM) issueTxFromRPC(tx *txs.Tx) error {
 }
 
 // NewHTTPHandler returns a new HTTP handler that can handle API calls
-// This is required by the consensusmanblock.ChainVM interface
-func (vm *VM) NewHTTPHandler(context.Context) (interface{}, error) {
-	return nil, nil
+// This is required by the chain.ChainVM interface
+func (vm *VM) NewHTTPHandler(ctx context.Context) (http.Handler, error) {
+	handlers, err := vm.CreateHandlers(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	for path, handler := range handlers {
+		if path == "" {
+			path = "/"
+		}
+		mux.Handle(path, handler)
+	}
+	return mux, nil
 }
 
 // WaitForEvent blocks until either the given context is cancelled, or a message is returned
-// This is required by the linearblock.ChainVM interface
-func (vm *VM) WaitForEvent(ctx context.Context) (interface{}, error) {
+// This is required by the chain.ChainVM interface
+func (vm *VM) WaitForEvent(ctx context.Context) (vmcore.Message, error) {
 	// Delegate to the Builder which waits for mempool transactions or staker changes
 	if vm.Builder == nil {
 		// Before initialization, block until context is cancelled
 		<-ctx.Done()
-		return nil, ctx.Err()
+		return vmcore.Message{}, ctx.Err()
 	}
 	msg, err := vm.Builder.WaitForEvent(ctx)
 	if err != nil {
-		return nil, err
+		return vmcore.Message{}, err
 	}
 	vm.log.Debug("WaitForEvent returning", log.String("msgType", msg.Type.String()))
 	return msg, nil

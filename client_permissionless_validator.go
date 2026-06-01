@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package platformvm
@@ -8,8 +8,8 @@ import (
 
 	"github.com/luxfi/address"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/api"
-	"github.com/luxfi/platformvm/signer"
+	"github.com/luxfi/node/vms/platformvm/api"
+	"github.com/luxfi/node/vms/platformvm/signer"
 )
 
 // ClientStaker is the representation of a staker sent via client.

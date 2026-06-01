@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
@@ -10,12 +10,12 @@ import (
 
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
+	"github.com/luxfi/node/vms/components/gas"
+	"github.com/luxfi/node/vms/platformvm/reward"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/validators/fee"
 	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/reward"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/validators/fee"
-	"github.com/luxfi/vm/components/gas"
 )
 
 var (
@@ -181,7 +181,7 @@ func advanceTimeTo(
 			}
 			changes.DeletePendingValidator(stakerToRemove)
 
-		case txs.PrimaryNetworkDelegatorApricotPendingPriority, txs.PrimaryNetworkDelegatorBanffPendingPriority, txs.NetPermissionlessDelegatorPendingPriority:
+		case txs.PrimaryNetworkDelegatorLegacyPendingPriority, txs.PrimaryNetworkDelegatorPermissionlessPendingPriority, txs.NetPermissionlessDelegatorPendingPriority:
 			changes.PutCurrentDelegator(&stakerToAdd)
 			changes.DeletePendingDelegator(stakerToRemove)
 
@@ -219,11 +219,6 @@ func advanceTimeTo(
 
 		changes.DeleteCurrentValidator(stakerToRemove)
 		changed = true
-	}
-
-	if !backend.Config.UpgradeConfig.IsEtnaActivated(newChainTime) {
-		changes.SetTimestamp(newChainTime)
-		return changes, changed, nil
 	}
 
 	newChainTimeUnix := uint64(newChainTime.Unix())

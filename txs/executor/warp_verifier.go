@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
@@ -6,9 +6,9 @@ package executor
 import (
 	"context"
 
-	validators "github.com/luxfi/consensus/validator"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/warp"
+	validators "github.com/luxfi/validators"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/warp"
 )
 
 const (
@@ -102,7 +102,11 @@ func (*warpVerifier) BaseTx(*txs.BaseTx) error {
 	return nil
 }
 
-func (*warpVerifier) ConvertChainToL1Tx(*txs.ConvertChainToL1Tx) error {
+func (*warpVerifier) ConvertNetworkToL1Tx(*txs.ConvertNetworkToL1Tx) error {
+	return nil
+}
+
+func (*warpVerifier) CreateSovereignL1Tx(*txs.CreateSovereignL1Tx) error {
 	return nil
 }
 
@@ -111,6 +115,18 @@ func (*warpVerifier) IncreaseL1ValidatorBalanceTx(*txs.IncreaseL1ValidatorBalanc
 }
 
 func (*warpVerifier) DisableL1ValidatorTx(*txs.DisableL1ValidatorTx) error {
+	return nil
+}
+
+func (*warpVerifier) SlashValidatorTx(*txs.SlashValidatorTx) error {
+	return nil
+}
+
+func (*warpVerifier) CreateAssetTx(*txs.CreateAssetTx) error {
+	return nil
+}
+
+func (*warpVerifier) OperationTx(*txs.OperationTx) error {
 	return nil
 }
 

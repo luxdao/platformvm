@@ -1,7 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
-// See the file LICENSE for licensing terms.
-
-// Copyright (C) 2019-2025, Lux Partners Limited. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 //go:build ignore
@@ -9,9 +6,12 @@
 package main
 
 import (
+	"encoding/hex"
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
+	"strings"
 )
 
 func main() {
@@ -57,7 +57,7 @@ func updateTestFile(testName, actualBytes string) {
 		"TestAddPermissionlessPrimaryDelegatorSerialization": "add_permissionless_delegator_tx_test.go",
 		"TestAddPermissionlessNetDelegatorSerialization":     "add_permissionless_delegator_tx_test.go",
 		"TestBaseTxSerialization":                            "base_tx_test.go",
-		"TestConvertChainToL1TxSerialization":                "convert_net_to_l1_tx_test.go",
+		"TestConvertNetworkToL1TxSerialization":                "convert_net_to_l1_tx_test.go",
 		"TestDisableL1ValidatorTxSerialization":              "disable_l1_validator_tx_test.go",
 		"TestIncreaseL1ValidatorBalanceTxSerialization":      "increase_l1_validator_balance_tx_test.go",
 		"TestRegisterL1ValidatorTxSerialization":             "register_l1_validator_tx_test.go",

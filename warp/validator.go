@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package warp
@@ -10,17 +10,16 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 
-	"github.com/luxfi/cache/lru"
-	validators "github.com/luxfi/consensus/validator"
+	validators "github.com/luxfi/validators"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/math"
 	"github.com/luxfi/math/set"
 	"github.com/luxfi/metric"
-	"github.com/luxfi/upgrade"
+	"github.com/luxfi/node/cache/lru"
+	"github.com/luxfi/node/upgrade"
 	"github.com/luxfi/utils"
+	"github.com/luxfi/math"
 )
 
 var (
@@ -40,7 +39,7 @@ type ValidatorState interface {
 type ValidatorData struct {
 	NodeID         ids.NodeID
 	PublicKey      []byte // BLS public key (classical)
-	RingtailPubKey []byte // Ringtail public key (post-quantum)
+	CoronaPubKey []byte // Corona public key (post-quantum)
 	Weight         uint64
 }
 
@@ -54,7 +53,7 @@ type CanonicalValidatorSet struct {
 type Validator struct {
 	PublicKey      *bls.PublicKey
 	PublicKeyBytes []byte
-	RingtailPubKey []byte // Post-quantum Ringtail public key
+	CoronaPubKey []byte // Post-quantum Corona public key
 	Weight         uint64
 	NodeIDs        []ids.NodeID
 }
@@ -123,11 +122,11 @@ func FlattenValidatorSet(vdrSet map[ids.NodeID]*ValidatorData) (CanonicalValidat
 			existingVdr.NodeIDs = append(existingVdr.NodeIDs, vdr.NodeID)
 			// Note: For RT keys, first one wins on merge (should be same anyway)
 		} else {
-			// Create new validator with both BLS and Ringtail public keys
+			// Create new validator with both BLS and Corona public keys
 			newVdr := &Validator{
 				PublicKey:      blsPK,
 				PublicKeyBytes: pkBytes,
-				RingtailPubKey: vdr.RingtailPubKey, // Post-quantum key
+				CoronaPubKey: vdr.CoronaPubKey, // Post-quantum key
 				Weight:         vdr.Weight,
 				NodeIDs:        []ids.NodeID{vdr.NodeID},
 			}
@@ -212,7 +211,7 @@ func (v *validatorStateAdapter) GetValidatorSet(ctx context.Context, height uint
 		result[nodeID] = &ValidatorData{
 			NodeID:         validator.NodeID,
 			PublicKey:      validator.PublicKey,
-			RingtailPubKey: validator.RingtailPubKey, // Post-quantum key
+			CoronaPubKey: validator.CoronaPubKey, // Post-quantum key
 			Weight:         validator.Weight,
 		}
 	}
@@ -254,7 +253,8 @@ type cacheMetrics struct {
 	misses metric.Counter
 }
 
-// NewCachedValidatorState creates a new cached validator state with Granite upgrade awareness
+// NewCachedValidatorState creates a new cached validator state with the
+// LP-181 epoch cache enabled (always-on under activate-all-implicitly).
 func NewCachedValidatorState(
 	state ValidatorState,
 	upgradeConfig *upgrade.Config,
@@ -292,34 +292,24 @@ func NewCachedValidatorState(
 	}, nil
 }
 
-// GetValidatorSet implements ValidatorState with caching for post-Granite queries
+// GetValidatorSet implements ValidatorState with LP-181 epoch caching.
 func (c *CachedValidatorState) GetValidatorSet(
 	ctx context.Context,
 	height uint64,
 	chainID ids.ID,
 ) (map[ids.NodeID]*ValidatorData, error) {
-	// Check if Granite is activated - we only cache post-Granite
-	// Use current time as approximation since we don't have block timestamp
-	if c.upgradeConfig != nil && c.upgradeConfig.IsGraniteActivated(time.Now()) {
-		key := cacheKey{height: height, chainID: chainID}
-		if cached, ok := c.cache.Get(key); ok {
-			c.metrics.hits.Inc()
-			return cached, nil
-		}
-		c.metrics.misses.Inc()
+	key := cacheKey{height: height, chainID: chainID}
+	if cached, ok := c.cache.Get(key); ok {
+		c.metrics.hits.Inc()
+		return cached, nil
 	}
+	c.metrics.misses.Inc()
 
-	// Cache miss or pre-Granite - fetch from underlying state
 	vdrSet, err := c.state.GetValidatorSet(ctx, height, chainID)
 	if err != nil {
 		return nil, err
 	}
 
-	// Cache the result if Granite is active
-	if c.upgradeConfig != nil && c.upgradeConfig.IsGraniteActivated(time.Now()) {
-		key := cacheKey{height: height, chainID: chainID}
-		c.cache.Put(key, vdrSet)
-	}
-
+	c.cache.Put(key, vdrSet)
 	return vdrSet, nil
 }

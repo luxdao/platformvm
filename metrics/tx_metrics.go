@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package metrics
@@ -6,7 +6,7 @@ package metrics
 import (
 	"github.com/luxfi/metric"
 
-	"github.com/luxfi/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs"
 )
 
 const txLabel = "tx"
@@ -63,12 +63,13 @@ func (m *txMetrics) CreateChainTx(*txs.CreateChainTx) error {
 	return nil
 }
 
-func (m *txMetrics) CreateNetworkTx(*txs.CreateNetworkTx) error {
-	m.numTxs.With(metric.Labels{
-		txLabel: "create_network",
-	}).Inc()
-	return nil
-}
+// Removed in regenesis
+// func (m *txMetrics) CreateNetTx(*txs.CreateNetTx) error {
+// 	m.numTxs.With(metric.Labels{
+// 		txLabel: "create_net",
+// 	}).Inc()
+// 	return nil
+// }
 
 func (m *txMetrics) ImportTx(*txs.ImportTx) error {
 	m.numTxs.With(metric.Labels{
@@ -143,9 +144,16 @@ func (m *txMetrics) BaseTx(*txs.BaseTx) error {
 	return nil
 }
 
-func (m *txMetrics) ConvertChainToL1Tx(*txs.ConvertChainToL1Tx) error {
+func (m *txMetrics) ConvertNetworkToL1Tx(*txs.ConvertNetworkToL1Tx) error {
 	m.numTxs.With(metric.Labels{
 		txLabel: "convert_net_to_l1",
+	}).Inc()
+	return nil
+}
+
+func (m *txMetrics) CreateSovereignL1Tx(*txs.CreateSovereignL1Tx) error {
+	m.numTxs.With(metric.Labels{
+		txLabel: "create_sovereign_l1",
 	}).Inc()
 	return nil
 }
@@ -178,9 +186,23 @@ func (m *txMetrics) DisableL1ValidatorTx(*txs.DisableL1ValidatorTx) error {
 	return nil
 }
 
+func (m *txMetrics) SlashValidatorTx(*txs.SlashValidatorTx) error {
+	m.numTxs.With(metric.Labels{
+		txLabel: "slash_validator",
+	}).Inc()
+	return nil
+}
+
 func (m *txMetrics) AddChainValidatorTx(*txs.AddChainValidatorTx) error {
 	m.numTxs.With(metric.Labels{
 		txLabel: "add_net_validator",
+	}).Inc()
+	return nil
+}
+
+func (m *txMetrics) CreateNetworkTx(*txs.CreateNetworkTx) error {
+	m.numTxs.With(metric.Labels{
+		txLabel: "create_network",
 	}).Inc()
 	return nil
 }
@@ -202,6 +224,20 @@ func (m *txMetrics) TransformChainTx(*txs.TransformChainTx) error {
 func (m *txMetrics) TransferChainOwnershipTx(*txs.TransferChainOwnershipTx) error {
 	m.numTxs.With(metric.Labels{
 		txLabel: "transfer_net_ownership",
+	}).Inc()
+	return nil
+}
+
+func (m *txMetrics) CreateAssetTx(*txs.CreateAssetTx) error {
+	m.numTxs.With(metric.Labels{
+		txLabel: "create_asset",
+	}).Inc()
+	return nil
+}
+
+func (m *txMetrics) OperationTx(*txs.OperationTx) error {
+	m.numTxs.With(metric.Labels{
+		txLabel: "operation",
 	}).Inc()
 	return nil
 }

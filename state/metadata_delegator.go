@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package state
@@ -9,8 +9,8 @@ import (
 )
 
 type delegatorMetadata struct {
-	PotentialReward uint64 `v1:"true"`
-	StakerStartTime uint64 `v1:"true"`
+	PotentialReward uint64 `serialize:"true"`
+	StakerStartTime uint64 `serialize:"true"`
 
 	txID ids.ID
 }

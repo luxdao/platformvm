@@ -1,10 +1,10 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
 
 import (
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 
 	"encoding/json"
 	"testing"
@@ -13,10 +13,10 @@ import (
 
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/stakeable"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/utxo/secp256k1fx"
 	"github.com/luxfi/vm/types"
 )
 
@@ -29,7 +29,7 @@ func TestBaseTxSerialization(t *testing.T) {
 		0x44, 0x55, 0x66, 0x77,
 	}
 
-	luxAssetID, err := ids.FromString("d1Rdokz7Vq8H5aczkwgkiPCCa6JME7yT2xpqgWTfFKWYVsGbG")
+	utxoAssetID, err := ids.FromString("d1Rdokz7Vq8H5aczkwgkiPCCa6JME7yT2xpqgWTfFKWYVsGbG")
 	require.NoError(err)
 
 	customAssetID := ids.ID{
@@ -58,7 +58,7 @@ func TestBaseTxSerialization(t *testing.T) {
 						OutputIndex: 1,
 					},
 					Asset: lux.Asset{
-						ID: luxAssetID,
+						ID: utxoAssetID,
 					},
 					In: &secp256k1fx.TransferInput{
 						Amt: constants.MilliLux,
@@ -72,17 +72,17 @@ func TestBaseTxSerialization(t *testing.T) {
 		},
 	}
 	testChainID := ids.Empty // Use empty for serialization test
-	ctx := &consensusctx.Context{
+	rt := &runtime.Runtime{
 		NetworkID: constants.MainnetID, // Must match tx.NetworkID
 
 		ChainID:  testChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	require.NoError(simpleBaseTx.SyntacticVerify(ctx))
+	require.NoError(simpleBaseTx.SyntacticVerify(rt))
 
 	expectedUnsignedSimpleBaseTxBytes := []byte{
 		// Codec version
-		0x00, 0x00,
+		0x00, 0x01,
 		// BaseTx Type ID
 		0x00, 0x00, 0x00, 0x22,
 		// Mainnet network ID
@@ -132,7 +132,7 @@ func TestBaseTxSerialization(t *testing.T) {
 			Outs: []*lux.TransferableOutput{
 				{
 					Asset: lux.Asset{
-						ID: luxAssetID,
+						ID: utxoAssetID,
 					},
 					Out: &stakeable.LockOut{
 						Locktime: 87654321,
@@ -172,7 +172,7 @@ func TestBaseTxSerialization(t *testing.T) {
 						OutputIndex: 1,
 					},
 					Asset: lux.Asset{
-						ID: luxAssetID,
+						ID: utxoAssetID,
 					},
 					In: &secp256k1fx.TransferInput{
 						Amt: constants.Lux,
@@ -220,17 +220,17 @@ func TestBaseTxSerialization(t *testing.T) {
 	}
 	lux.SortTransferableOutputs(complexBaseTx.Outs, Codec)
 	utils.Sort(complexBaseTx.Ins)
-	ctx2 := &consensusctx.Context{
+	rt2 := &runtime.Runtime{
 		NetworkID: constants.MainnetID, // Must match tx.NetworkID
 
 		ChainID:  testChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	require.NoError(complexBaseTx.SyntacticVerify(ctx2))
+	require.NoError(complexBaseTx.SyntacticVerify(rt2))
 
 	expectedUnsignedComplexBaseTxBytes := []byte{
 		// Codec version
-		0x00, 0x00,
+		0x00, 0x01,
 		// BaseTx Type ID
 		0x00, 0x00, 0x00, 0x22,
 		// Mainnet network ID
@@ -367,16 +367,16 @@ func TestBaseTxSerialization(t *testing.T) {
 	require.NoError(err)
 	require.Equal(expectedUnsignedComplexBaseTxBytes, unsignedComplexBaseTxBytes)
 
-	// Remove aliaser as BCLookup field doesn't exist in consensus.Context
+	// Remove aliaser as BCLookup field doesn't exist in runtime.Runtime
 	// This functionality is now handled differently
 
-	ctx3 := &consensusctx.Context{
+	rt3 := &runtime.Runtime{
 		NetworkID: constants.MainnetID, // Must match tx.NetworkID
 
 		ChainID:  testChainID,
-		XAssetID: luxAssetID,
+		UTXOAssetID: utxoAssetID,
 	}
-	unsignedComplexBaseTx.InitCtx(ctx3)
+	unsignedComplexBaseTx.InitRuntime(rt3)
 
 	unsignedComplexBaseTxJSONBytes, err := json.MarshalIndent(unsignedComplexBaseTx, "", "\t")
 	require.NoError(err)

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package state
@@ -13,9 +13,9 @@ import (
 
 	"github.com/luxfi/crypto/bls/signer/localsigner"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/signer"
-	"github.com/luxfi/platformvm/signer/signermock"
-	"github.com/luxfi/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/signer"
+	"github.com/luxfi/node/vms/platformvm/signer/signermock"
 )
 
 var errCustom = errors.New("custom")
@@ -60,7 +60,7 @@ func TestStakerLess(t *testing.T) {
 			left: &Staker{
 				TxID:     ids.ID([32]byte{}),
 				NextTime: time.Unix(0, 0),
-				Priority: txs.PrimaryNetworkDelegatorApricotPendingPriority,
+				Priority: txs.PrimaryNetworkDelegatorLegacyPendingPriority,
 			},
 			right: &Staker{
 				TxID:     ids.ID([32]byte{}),
@@ -79,7 +79,7 @@ func TestStakerLess(t *testing.T) {
 			right: &Staker{
 				TxID:     ids.ID([32]byte{}),
 				NextTime: time.Unix(0, 0),
-				Priority: txs.PrimaryNetworkDelegatorApricotPendingPriority,
+				Priority: txs.PrimaryNetworkDelegatorLegacyPendingPriority,
 			},
 			less: false,
 		},

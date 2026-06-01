@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package config
@@ -6,17 +6,18 @@ package config
 import (
 	"time"
 
-	validators "github.com/luxfi/consensus/validator"
-	"github.com/luxfi/consensus/validator/uptime"
-	"github.com/luxfi/constants"
+	consensusconfig "github.com/luxfi/consensus/config"
+	validators "github.com/luxfi/validators"
+	"github.com/luxfi/validators/uptime"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/reward"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/validators/fee"
-	"github.com/luxfi/upgrade"
-	"github.com/luxfi/vm/chains"
-	"github.com/luxfi/vm/components/gas"
+	"github.com/luxfi/node/chains"
+	"github.com/luxfi/node/upgrade"
+	"github.com/luxfi/node/vms/components/gas"
+	"github.com/luxfi/node/vms/platformvm/reward"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/validators/fee"
+	"github.com/luxfi/node/vms/txs/auth"
 )
 
 // Internal contains all of the parameters for the PlatformVM that are
@@ -25,7 +26,7 @@ type Internal struct {
 	// The node's chain manager
 	Chains chains.Manager
 
-	// Node's validator set maps chainID -> validators of the chain
+	// Node's validator set maps netID -> validators of the net
 	//
 	// Invariant: The primary network's validator set should have been added to
 	//            the manager before calling VM.Initialize.
@@ -33,10 +34,8 @@ type Internal struct {
 	//            calling VM.Initialize.
 	Validators validators.Manager
 
-	// Dynamic fees are active after Etna
 	DynamicFeeConfig gas.Config
 
-	// LP-77 validator fees are active after Etna
 	ValidatorFeeConfig fee.Config
 
 	// Provides access to the uptime manager as a thread safe data structure
@@ -89,21 +88,43 @@ type Internal struct {
 	// on recently created chains (without this, users need to wait for
 	// [recentlyAcceptedWindowTTL] to pass for activation to occur).
 	UseCurrentHeight bool
+
+	// SecurityProfile pins the chain-wide credential-admission policy
+	// resolved at node bootstrap from the genesis SecurityProfile block
+	// (F102). The platformvm threads this into its mempool builder via
+	// SetAuthPolicy so strict-PQ chains refuse classical secp256k1
+	// credentials at gossip time. Nil for legacy (classical-compat)
+	// networks that pre-date the locked-profile pin.
+	SecurityProfile *consensusconfig.ChainSecurityProfile
+
+	// ClassicalCompatRegistry names the allow-list of legacy operators
+	// that may still post classical secp256k1 credentials under a
+	// classical-compat fork profile. Nil for strict-PQ (the empty
+	// registry refuses everything classical) and for legacy networks
+	// (the mempool gate is bypassed entirely).
+	ClassicalCompatRegistry auth.ClassicalCompatRegistry
 }
 
 // Create the blockchain described in [tx], but only if this node is a member of
-// the chain that validates the blockchain
+// the chain that validates the blockchain.
+//
+// P-only primary network: P-Chain is the sole mandatory chain (created out
+// of band by the chain manager at startup). EVERY other chain — X-Chain
+// (XVM), C-Chain (EVM), Q-Chain (Quantum), D-Chain (DEX), and any
+// per-chain blockchain — opt-in via --track-chains / --track-all
+// or by being present in platform genesis. Operators bring up exactly what
+// their workload needs, nothing more.
 func (c *Internal) CreateChain(blockchainID ids.ID, tx *txs.CreateChainTx) {
-	if c.SybilProtectionEnabled && // Sybil protection is enabled, so nodes might not validate all blockchains
-		constants.PrimaryNetworkID != tx.ValidateNetworkID && // All nodes must validate the primary network
+	if c.SybilProtectionEnabled &&
 		!c.TrackAllChains && // Not tracking all chains automatically
-		!c.TrackedChains.Contains(tx.ValidateNetworkID) { // This node doesn't validate this blockchain
+		!c.TrackedChains.Contains(tx.ChainID) && // Check if chain ID is tracked
+		!c.TrackedChains.Contains(blockchainID) { // Check if blockchain ID is tracked
 		return
 	}
 
 	chainParams := chains.ChainParameters{
 		ID:          blockchainID,
-		ChainID:     tx.ValidateNetworkID,
+		ChainID:       tx.ChainID,
 		GenesisData: tx.GenesisData,
 		VMID:        tx.VMID,
 		FxIDs:       tx.FxIDs,

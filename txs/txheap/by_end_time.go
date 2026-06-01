@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txheap
@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/utils/heap"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/container/heap"
 )
 
 var _ TimedHeap = (*byEndTime)(nil)

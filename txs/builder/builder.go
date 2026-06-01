@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package builder
@@ -8,19 +8,19 @@ import (
 	"fmt"
 	"time"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/crypto/secp256k1"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/utxo"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/utxo"
 	"github.com/luxfi/timer/mockable"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/math"
+	"github.com/luxfi/node/vms/platformvm/fx"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 // Max number of items allowed in a page
@@ -193,7 +193,7 @@ type ProposalTxBuilder interface {
 }
 
 func New(
-	ctx *consensusctx.Context,
+	rt *runtime.Runtime,
 	cfg *config.Config,
 	clk *mockable.Clock,
 	fx fx.Fx,
@@ -206,10 +206,10 @@ func New(
 		Spender:           utxoSpender,
 		state:             state,
 		cfg:               cfg,
-		ctx:               ctx,
-		NetworkID:         ctx.NetworkID,
-		ChainID:           ctx.ChainID,
-		XAssetID:          ctx.XAssetID,
+		rt:                rt,
+		NetworkID:         rt.NetworkID,
+		ChainID:           rt.ChainID,
+		UTXOAssetID:          rt.UTXOAssetID,
 		clk:               clk,
 		fx:                fx,
 	}
@@ -221,10 +221,10 @@ type builder struct {
 	state state.State
 
 	cfg       *config.Config
-	ctx       *consensusctx.Context
+	rt *runtime.Runtime
 	NetworkID uint32
 	ChainID   ids.ID
-	XAssetID  ids.ID
+	UTXOAssetID  ids.ID
 	clk       *mockable.Clock
 	fx        fx.Fx
 }
@@ -275,7 +275,7 @@ func (b *builder) NewImportTx(
 		return nil, ErrNoFunds // No imported UTXOs were spendable
 	}
 
-	importedLUX := importedAmounts[b.XAssetID]
+	importedLUX := importedAmounts[b.UTXOAssetID]
 
 	ins := []*lux.TransferableInput{}
 	outs := []*lux.TransferableOutput{}
@@ -287,11 +287,11 @@ func (b *builder) NewImportTx(
 			return nil, fmt.Errorf("couldn't generate tx inputs/outputs: %w", err)
 		}
 		signers = append(baseSigners, signers...)
-		delete(importedAmounts, b.XAssetID)
+		delete(importedAmounts, b.UTXOAssetID)
 	case importedLUX == b.cfg.TxFee:
-		delete(importedAmounts, b.XAssetID)
+		delete(importedAmounts, b.UTXOAssetID)
 	default:
-		importedAmounts[b.XAssetID] -= b.cfg.TxFee
+		importedAmounts[b.UTXOAssetID] -= b.cfg.TxFee
 	}
 
 	for assetID, amount := range importedAmounts {
@@ -325,7 +325,7 @@ func (b *builder) NewImportTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewExportTx(
@@ -354,7 +354,7 @@ func (b *builder) NewExportTx(
 		}},
 		DestinationChain: chainID,
 		ExportedOutputs: []*lux.TransferableOutput{{ // Exported to X-Chain
-			Asset: lux.Asset{ID: b.XAssetID},
+			Asset: lux.Asset{ID: b.UTXOAssetID},
 			Out: &secp256k1fx.TransferOutput{
 				Amt: amount,
 				OutputOwners: secp256k1fx.OutputOwners{
@@ -369,7 +369,7 @@ func (b *builder) NewExportTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewCreateChainTx(
@@ -381,8 +381,8 @@ func (b *builder) NewCreateChainTx(
 	keys []*secp256k1.PrivateKey,
 	changeAddr ids.ShortID,
 ) (*txs.Tx, error) {
-	createChainTxFee := b.cfg.CreateChainTxFee
-	ins, outs, _, signers, err := b.Spend(b.state, keys, 0, createChainTxFee, changeAddr)
+	createBlockchainTxFee := b.cfg.CreateChainTxFee
+	ins, outs, _, signers, err := b.Spend(b.state, keys, 0, createBlockchainTxFee, changeAddr)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't generate tx inputs/outputs: %w", err)
 	}
@@ -404,18 +404,18 @@ func (b *builder) NewCreateChainTx(
 			Ins:          ins,
 			Outs:         outs,
 		}},
-		ValidateNetworkID: netID,
-		BlockchainName:    chainName,
-		VMID:              vmID,
-		FxIDs:             fxIDs,
-		GenesisData:       genesisData,
-		ChainAuth:         chainAuth,
+		ChainID:        netID,
+		BlockchainName: chainName,
+		VMID:           vmID,
+		FxIDs:          fxIDs,
+		GenesisData:    genesisData,
+		ChainAuth:      chainAuth,
 	}
 	tx, err := txs.NewSigned(utx, txs.Codec, signers)
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewCreateNetworkTx(
@@ -450,7 +450,7 @@ func (b *builder) NewCreateNetworkTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewAddValidatorTx(
@@ -463,7 +463,7 @@ func (b *builder) NewAddValidatorTx(
 	keys []*secp256k1.PrivateKey,
 	changeAddr ids.ShortID,
 ) (*txs.Tx, error) {
-	ins, unstakedOuts, stakedOuts, signers, err := b.Spend(b.state, keys, stakeAmount, b.cfg.AddPrimaryNetworkValidatorFee, changeAddr)
+	ins, unstakedOuts, stakedOuts, signers, err := b.Spend(b.state, keys, stakeAmount, b.cfg.AddNetworkValidatorFee, changeAddr)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't generate tx inputs/outputs: %w", err)
 	}
@@ -493,7 +493,7 @@ func (b *builder) NewAddValidatorTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewAddDelegatorTx(
@@ -505,7 +505,7 @@ func (b *builder) NewAddDelegatorTx(
 	keys []*secp256k1.PrivateKey,
 	changeAddr ids.ShortID,
 ) (*txs.Tx, error) {
-	ins, unlockedOuts, lockedOuts, signers, err := b.Spend(b.state, keys, stakeAmount, b.cfg.AddPrimaryNetworkDelegatorFee, changeAddr)
+	ins, unlockedOuts, lockedOuts, signers, err := b.Spend(b.state, keys, stakeAmount, b.cfg.AddNetworkDelegatorFee, changeAddr)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't generate tx inputs/outputs: %w", err)
 	}
@@ -534,7 +534,7 @@ func (b *builder) NewAddDelegatorTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewAddChainValidatorTx(
@@ -580,7 +580,7 @@ func (b *builder) NewAddChainValidatorTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewRemoveChainValidatorTx(
@@ -616,7 +616,7 @@ func (b *builder) NewRemoveChainValidatorTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewAdvanceTimeTx(timestamp time.Time) (*txs.Tx, error) {
@@ -625,7 +625,7 @@ func (b *builder) NewAdvanceTimeTx(timestamp time.Time) (*txs.Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewRewardValidatorTx(txID ids.ID) (*txs.Tx, error) {
@@ -635,7 +635,7 @@ func (b *builder) NewRewardValidatorTx(txID ids.ID) (*txs.Tx, error) {
 		return nil, err
 	}
 
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewTransferChainOwnershipTx(
@@ -674,7 +674,7 @@ func (b *builder) NewTransferChainOwnershipTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }
 
 func (b *builder) NewBaseTx(
@@ -693,7 +693,7 @@ func (b *builder) NewBaseTx(
 	}
 
 	outs = append(outs, &lux.TransferableOutput{
-		Asset: lux.Asset{ID: b.XAssetID},
+		Asset: lux.Asset{ID: b.UTXOAssetID},
 		Out: &secp256k1fx.TransferOutput{
 			Amt:          amount,
 			OutputOwners: owner,
@@ -714,5 +714,5 @@ func (b *builder) NewBaseTx(
 	if err != nil {
 		return nil, err
 	}
-	return tx, tx.SyntacticVerify(b.ctx)
+	return tx, tx.SyntacticVerify(b.rt)
 }

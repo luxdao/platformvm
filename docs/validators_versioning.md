@@ -11,7 +11,7 @@ In this brief document we dive into the technicalities of how `platformVM` track
 The entry point to retrieve validator information at a given height is the `GetValidatorSet` method in the `validators` package. Here is its signature:
 
 ```golang
-GetValidatorSet(ctx context.Context, height uint64, subnetID ids.ID) (map[ids.NodeID]*GetValidatorOutput, error)
+GetValidatorSet(ctx context.Context, height uint64, netID ids.ID) (map[ids.NodeID]*GetValidatorOutput, error)
 ```
 
 `GetValidatorSet` lets any VM specify a Net and a height and returns the data of all Net validators active at the requested height, and only those.
@@ -63,7 +63,7 @@ Validator diffs layout is optimized to support iteration. Validator sets are reb
 
 | Key                                | Value                                |
 |------------------------------------|--------------------------------------|
-| NetID + Reverse_Height + NodeID | serialized state.ValidatorWeightDiff |
+| ChainID + Reverse_Height + NodeID | serialized state.ValidatorWeightDiff |
 
 Note that:
 
@@ -75,7 +75,7 @@ Note that:
 
 | Key                                | Value                         |
 |------------------------------------|-------------------------------|
-| NetID + Reverse_Height + NodeID | validator.BlsKey bytes or nil |
+| ChainID + Reverse_Height + NodeID | validator.BlsKey bytes or nil |
 
 Note that:
 
@@ -85,7 +85,7 @@ Note that:
 ## Validators diff usage in rebuilding validators state
 
 Now let's see how diffs are used to rebuild the validator set at a given height. The procedure varies slightly between Primary Network and Net validator, so we'll describe them separately.
-We assume that the reader knows that, as of the Cortina fork, every Net validator must also be a Primary Network validator.
+We assume that the reader knows that every Net validator must also be a Primary Network validator.
 
 ### Primary network validator set rebuild
 
@@ -103,7 +103,7 @@ If the P-Chain's current height is `T` and we want to retrieve the Primary Netwo
 
 ### Net validator set rebuild
 
-Let's see first the reason why Net validators needs to have handled differently. As of `Cortina` fork, we allow `BLS Public Key` registration only for Primary network validators. A given `NodeID` may be both a Primary Network validator and a Net validator, but it'll register its `BLS Public Key` only when it registers as Primary Network validator. Despite this, we want to provide a validator `BLS Public Key` when `validators.GetValidatorOutput` is called. So we need to fetch it from the Primary Network validator set.
+Let's see first the reason why Net validators needs to be handled differently. We allow `BLS Public Key` registration only for Primary network validators. A given `NodeID` may be both a Primary Network validator and a Net validator, but it'll register its `BLS Public Key` only when it registers as Primary Network validator. Despite this, we want to provide a validator `BLS Public Key` when `validators.GetValidatorOutput` is called. So we need to fetch it from the Primary Network validator set.
 
 Say P-chain current height is `T` and we want to retrieve Primary network validators at height `H < T`. We proceed as follows:
 

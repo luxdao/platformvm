@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package genesistest
@@ -12,13 +12,13 @@ import (
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/secp256k1"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/reward"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/upgrade"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/node/upgrade"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/reward"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/utxo/secp256k1fx"
 
-	platformvmgenesis "github.com/luxfi/platformvm/genesis"
+	platformvmgenesis "github.com/luxfi/node/vms/platformvm/genesis"
 )
 
 const (
@@ -33,8 +33,8 @@ const (
 
 var (
 	// Use a fixed test asset ID for X-chain native asset
-	XAssetID = ids.ID{'l', 'u', 'x', ' ', 'a', 's', 's', 'e', 't', ' ', 'i', 'd'}
-	XAsset   = lux.Asset{ID: XAssetID}
+	UTXOAssetID = ids.ID{'l', 'u', 'x', ' ', 'a', 's', 's', 'e', 't', ' ', 'i', 'd'}
+	XAsset   = lux.Asset{ID: UTXOAssetID}
 
 	DefaultValidatorStartTime     = upgrade.InitiallyActiveTime
 	DefaultValidatorStartTimeUnix = uint64(DefaultValidatorStartTime.Unix())
@@ -102,7 +102,7 @@ func New(t testing.TB, c Config) *platformvmgenesis.Genesis {
 	for i, key := range c.FundedKeys {
 		genesis.UTXOs[i] = &platformvmgenesis.UTXO{UTXO: lux.UTXO{
 			UTXOID: lux.UTXOID{
-				TxID:        XAssetID,
+				TxID:        UTXOAssetID,
 				OutputIndex: uint32(i),
 			},
 			Asset: XAsset,
@@ -159,10 +159,10 @@ func New(t testing.TB, c Config) *platformvmgenesis.Genesis {
 			NetworkID:    c.NetworkID,
 			BlockchainID: constants.PlatformChainID,
 		}},
-		ValidateNetworkID: constants.PrimaryNetworkID, // Changed from NetID to NetID in regenesis
-		BlockchainName:    XChainName,
-		VMID:              constants.XVMID, // Changed from AVMID to XVMID in Lux
-		ChainAuth:         &secp256k1fx.Input{},
+		ChainID:        constants.PrimaryNetworkID, // Changed from ChainID to ChainID in regenesis
+		BlockchainName: XChainName,
+		VMID:           constants.XVMID, // Changed from AVMID to XVMID in Lux
+		ChainAuth:      &secp256k1fx.Input{},
 	}
 	chainTx := &txs.Tx{Unsigned: chain}
 	require.NoError(chainTx.Initialize(txs.GenesisCodec))

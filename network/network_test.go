@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package network
@@ -14,18 +14,18 @@ import (
 	"github.com/stretchr/testify/require"
 
 	consensustest "github.com/luxfi/consensus/test/helpers"
-	validators "github.com/luxfi/consensus/validator"
+	validators "github.com/luxfi/validators"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/log"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/txs/mempool"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/txs/mempool"
 	"github.com/luxfi/warp"
 
-	pmempool "github.com/luxfi/platformvm/txs/mempool"
+	pmempool "github.com/luxfi/node/vms/platformvm/txs/mempool"
 )
 
 // testSender implements warp.Sender for testing with optional call tracking
@@ -89,10 +89,6 @@ func (m *mockValidatorState) GetCurrentHeight(ctx context.Context) (uint64, erro
 	return m.height, nil
 }
 
-func (m *mockValidatorState) GetNetID(ctx context.Context, chainID ids.ID) (ids.ID, error) {
-	return ids.Empty, nil
-}
-
 func (m *mockValidatorState) GetValidatorSet(
 	ctx context.Context,
 	height uint64,
@@ -140,6 +136,14 @@ func (m *mockValidatorState) GetWarpValidatorSets(
 ) (map[ids.ID]map[uint64]*validators.WarpSet, error) {
 	// Not used in this test
 	return nil, nil
+}
+
+func (m *mockValidatorState) GetChainID(netID ids.ID) (ids.ID, error) {
+	return ids.Empty, nil
+}
+
+func (m *mockValidatorState) GetNetworkID(chainID ids.ID) (ids.ID, error) {
+	return ids.Empty, nil
 }
 
 var _ TxVerifier = (*testTxVerifier)(nil)
@@ -317,10 +321,10 @@ func TestNetworkIssueTxFromRPC(t *testing.T) {
 			require := require.New(t)
 			ctrl := gomock.NewController(t)
 
-			consensusCtx := consensustest.Context(t, ids.Empty)
-			// Extract values directly from consensus context
-			nodeID := consensusCtx.NodeID
-			netID := consensusCtx.ChainID
+			rt := consensustest.Runtime(t, ids.Empty)
+			// Extract values directly from Runtime
+			nodeID := rt.NodeID
+			netID := rt.ChainID
 			// Use a simple test logger for now
 			logger := log.NoLog{}
 			// Create a mock validator state that returns sensible defaults

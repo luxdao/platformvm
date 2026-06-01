@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package api
@@ -12,8 +12,8 @@ import (
 	"github.com/luxfi/constants"
 	"github.com/luxfi/formatting"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/genesis"
-	"github.com/luxfi/utils/json"
+	"github.com/luxfi/node/vms/platformvm/genesis"
+	"github.com/luxfi/node/utils/json"
 )
 
 func TestBuildGenesisInvalidUTXOBalance(t *testing.T) {
@@ -101,7 +101,7 @@ func TestBuildGenesisInvalidStakeWeight(t *testing.T) {
 
 	ss := StaticService{}
 	err = ss.BuildGenesis(nil, &args, &reply)
-	require.ErrorIs(err, errValidatorHasNoWeight)
+	require.ErrorIs(err, errValidatorHasZeroWeight)
 }
 
 func TestBuildGenesisInvalidEndtime(t *testing.T) {
@@ -210,7 +210,7 @@ func TestBuildGenesisReturnsSortedValidators(t *testing.T) {
 	}
 
 	args := BuildGenesisArgs{
-		LuxAssetID: ids.ID{'d', 'u', 'm', 'm', 'y', ' ', 'I', 'D'},
+		UTXOAssetID: ids.ID{'d', 'u', 'm', 'm', 'y', ' ', 'I', 'D'},
 		UTXOs: []UTXO{
 			utxo,
 		},

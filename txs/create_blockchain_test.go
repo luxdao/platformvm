@@ -1,10 +1,10 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
 
 import (
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 
 	"testing"
 
@@ -13,14 +13,20 @@ import (
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/secp256k1"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 func TestUnsignedCreateChainTxVerify(t *testing.T) {
-	ctx := &consensusctx.Context{
+	testChainID := ids.GenerateTestID() // Use a test chain ID instead of empty
+	rt := &runtime.Runtime{
 		NetworkID: constants.UnitTestID,
-		ChainID:   ids.GenerateTestID(),
+
+		ChainID: ids.GenerateTestID(),
+	}
+	rt = &runtime.Runtime{
+
+		ChainID: testChainID,
 	}
 	testNet1ID := ids.GenerateTestID()
 
@@ -69,7 +75,7 @@ func TestUnsignedCreateChainTxVerify(t *testing.T) {
 			fxIDs:       nil,
 			chainName:   "yeet",
 			setup: func(tx *CreateChainTx) *CreateChainTx {
-				tx.ValidateNetworkID = constants.PrimaryNetworkID
+				tx.ChainID = constants.PrimaryNetworkID
 				return tx
 			},
 			expectedErr: ErrCantValidatePrimaryNetwork,
@@ -146,17 +152,17 @@ func TestUnsignedCreateChainTxVerify(t *testing.T) {
 
 			createChainTx := &CreateChainTx{
 				BaseTx: BaseTx{BaseTx: lux.BaseTx{
-					NetworkID:    ctx.NetworkID,
-					BlockchainID: ctx.ChainID,
+					NetworkID:    rt.NetworkID,
+					BlockchainID: rt.ChainID,
 					Ins:          inputs,
 					Outs:         outputs,
 				}},
-				ValidateNetworkID: test.netID,
-				BlockchainName:    test.chainName,
-				VMID:              test.vmID,
-				FxIDs:             test.fxIDs,
-				GenesisData:       test.genesisData,
-				ChainAuth:         chainAuth,
+				ChainID:        test.netID,
+				BlockchainName: test.chainName,
+				VMID:           test.vmID,
+				FxIDs:          test.fxIDs,
+				GenesisData:    test.genesisData,
+				ChainAuth:      chainAuth,
 			}
 
 			signers := [][]*secp256k1.PrivateKey{preFundedKeys}
@@ -166,7 +172,7 @@ func TestUnsignedCreateChainTxVerify(t *testing.T) {
 			createChainTx.SyntacticallyVerified = false
 			stx.Unsigned = test.setup(createChainTx)
 
-			err = stx.SyntacticVerify(ctx)
+			err = stx.SyntacticVerify(rt)
 			require.ErrorIs(err, test.expectedErr)
 		})
 	}

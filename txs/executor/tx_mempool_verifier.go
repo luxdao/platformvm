@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package executor
@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
 )
 
 var (
@@ -86,8 +86,11 @@ func (v *MempoolTxVerifier) BaseTx(tx *txs.BaseTx) error {
 	return v.standardTx(tx)
 }
 
-// Etna Transactions:
-func (v *MempoolTxVerifier) ConvertChainToL1Tx(tx *txs.ConvertChainToL1Tx) error {
+func (v *MempoolTxVerifier) ConvertNetworkToL1Tx(tx *txs.ConvertNetworkToL1Tx) error {
+	return v.standardTx(tx)
+}
+
+func (v *MempoolTxVerifier) CreateSovereignL1Tx(tx *txs.CreateSovereignL1Tx) error {
 	return v.standardTx(tx)
 }
 
@@ -104,6 +107,18 @@ func (v *MempoolTxVerifier) IncreaseL1ValidatorBalanceTx(tx *txs.IncreaseL1Valid
 }
 
 func (v *MempoolTxVerifier) DisableL1ValidatorTx(tx *txs.DisableL1ValidatorTx) error {
+	return v.standardTx(tx)
+}
+
+func (v *MempoolTxVerifier) SlashValidatorTx(tx *txs.SlashValidatorTx) error {
+	return v.standardTx(tx)
+}
+
+func (v *MempoolTxVerifier) CreateAssetTx(tx *txs.CreateAssetTx) error {
+	return v.standardTx(tx)
+}
+
+func (v *MempoolTxVerifier) OperationTx(tx *txs.OperationTx) error {
 	return v.standardTx(tx)
 }
 

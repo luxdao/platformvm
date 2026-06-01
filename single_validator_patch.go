@@ -1,11 +1,11 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 //go:build singlevalidator
 
 package platformvm
 
-import "github.com/luxfi/platformvm/config"
+import "github.com/luxfi/node/vms/platformvm/config"
 
 // EnableSingleValidatorMode allows Platform VM to run with a single validator
 func init() {

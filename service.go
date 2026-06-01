@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package platformvm
@@ -16,32 +16,32 @@ import (
 
 	"github.com/luxfi/log"
 
-	"github.com/luxfi/cache/lru"
-	validators "github.com/luxfi/consensus/validator"
+	validators "github.com/luxfi/validators"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/database"
 	"github.com/luxfi/formatting"
 	"github.com/luxfi/ids"
-	safemath "github.com/luxfi/math"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/reward"
-	"github.com/luxfi/platformvm/signer"
-	"github.com/luxfi/platformvm/stakeable"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/status"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/validators/fee"
-	"github.com/luxfi/platformvm/warp/message"
-	"github.com/luxfi/vm/api"
-	"github.com/luxfi/vm/components/gas"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	apitypes "github.com/luxfi/api/types"
+	"github.com/luxfi/node/cache/lru"
+	"github.com/luxfi/node/vms/components/gas"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/reward"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/status"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/validators/fee"
+	"github.com/luxfi/node/vms/platformvm/warp/message"
+	safemath "github.com/luxfi/math"
+	"github.com/luxfi/node/vms/platformvm/fx"
+	"github.com/luxfi/node/vms/platformvm/signer"
+	"github.com/luxfi/utxo/secp256k1fx"
 	"github.com/luxfi/vm/types"
 
-	platformapi "github.com/luxfi/platformvm/api"
-	avajson "github.com/luxfi/utils/json"
+	platformapitypes "github.com/luxfi/node/vms/platformvm/api"
+	avajson "github.com/luxfi/node/utils/json"
 )
 
 const (
@@ -83,7 +83,7 @@ type stakerAttributes struct {
 }
 
 // GetHeight returns the height of the last accepted block
-func (s *Service) GetHeight(r *http.Request, _ *struct{}, response *api.GetHeightResponse) error {
+func (s *Service) GetHeight(r *http.Request, _ *struct{}, response *apitypes.GetHeightResponse) error {
 
 	s.vm.log.Debug("API called",
 		"service", "platform",
@@ -95,12 +95,12 @@ func (s *Service) GetHeight(r *http.Request, _ *struct{}, response *api.GetHeigh
 
 	ctx := r.Context()
 	height, err := s.vm.GetCurrentHeight(ctx)
-	response.Height = avajson.Uint64(height)
+	response.Height = apitypes.Uint64(height)
 	return err
 }
 
 // GetProposedHeight returns the current ProposerVM height
-func (s *Service) GetProposedHeight(r *http.Request, _ *struct{}, reply *api.GetHeightResponse) error {
+func (s *Service) GetProposedHeight(r *http.Request, _ *struct{}, reply *apitypes.GetHeightResponse) error {
 
 	s.vm.log.Debug("API called",
 		log.String("service", "platform"),
@@ -114,7 +114,7 @@ func (s *Service) GetProposedHeight(r *http.Request, _ *struct{}, reply *api.Get
 	if err != nil {
 		return err
 	}
-	reply.Height = avajson.Uint64(lastAcceptedBlock.Height())
+	reply.Height = apitypes.Uint64(lastAcceptedBlock.Height())
 	return nil
 }
 
@@ -244,10 +244,10 @@ utxoFor:
 	response.Unlockeds = newJSONBalanceMap(unlockeds)
 	response.LockedStakeables = newJSONBalanceMap(lockedStakeables)
 	response.LockedNotStakeables = newJSONBalanceMap(lockedNotStakeables)
-	response.Balance = response.Balances[s.vm.luxAssetID]
-	response.Unlocked = response.Unlockeds[s.vm.luxAssetID]
-	response.LockedStakeable = response.LockedStakeables[s.vm.luxAssetID]
-	response.LockedNotStakeable = response.LockedNotStakeables[s.vm.luxAssetID]
+	response.Balance = response.Balances[s.vm.utxoAssetID]
+	response.Unlocked = response.Unlockeds[s.vm.utxoAssetID]
+	response.LockedStakeable = response.LockedStakeables[s.vm.utxoAssetID]
+	response.LockedNotStakeable = response.LockedNotStakeables[s.vm.utxoAssetID]
 	return nil
 }
 
@@ -267,7 +267,7 @@ type Index struct {
 }
 
 // GetUTXOs returns the UTXOs controlled by the given addresses
-func (s *Service) GetUTXOs(_ *http.Request, args *api.GetUTXOsArgs, response *api.GetUTXOsReply) error {
+func (s *Service) GetUTXOs(_ *http.Request, args *apitypes.GetUTXOsArgs, response *apitypes.GetUTXOsReply) error {
 	s.vm.log.Debug("API called",
 		"service", "platform",
 		"method", "getUTXOs",
@@ -364,7 +364,7 @@ func (s *Service) GetUTXOs(_ *http.Request, args *api.GetUTXOsArgs, response *ap
 
 	response.EndIndex.Address = endAddress
 	response.EndIndex.UTXO = endUTXOID.String()
-	response.NumFetched = avajson.Uint64(len(utxos))
+	response.NumFetched = apitypes.Uint64(len(utxos))
 	response.Encoding = args.Encoding
 	return nil
 }
@@ -372,7 +372,7 @@ func (s *Service) GetUTXOs(_ *http.Request, args *api.GetUTXOsArgs, response *ap
 // GetNetArgs are the arguments to GetNet
 type GetNetArgs struct {
 	// ID of the net to retrieve information about
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 }
 
 // GetNetResponse is the response from calling GetNet
@@ -395,17 +395,17 @@ func (s *Service) GetNet(_ *http.Request, args *GetNetArgs, response *GetNetResp
 	s.vm.log.Debug("API called",
 		"service", "platform",
 		"method", "getNet",
-		"netID", args.NetID,
+		"netID", args.ChainID,
 	)
 
-	if args.NetID == constants.PrimaryNetworkID {
+	if args.ChainID == constants.PrimaryNetworkID {
 		return errPrimaryNetworkIsNotANet
 	}
 
 	s.vm.lock.Lock()
 	defer s.vm.lock.Unlock()
 
-	netOwner, err := s.vm.state.GetNetOwner(args.NetID)
+	netOwner, err := s.vm.state.GetNetOwner(args.ChainID)
 	if err != nil {
 		return err
 	}
@@ -426,7 +426,7 @@ func (s *Service) GetNet(_ *http.Request, args *GetNetArgs, response *GetNetResp
 	response.Threshold = avajson.Uint32(owner.Threshold)
 	response.Locktime = avajson.Uint64(owner.Locktime)
 
-	switch netTransformationTx, err := s.vm.state.GetNetTransformation(args.NetID); err {
+	switch netTransformationTx, err := s.vm.state.GetNetTransformation(args.ChainID); err {
 	case nil:
 		response.IsPermissioned = false
 		response.NetTransformationTxID = netTransformationTx.ID()
@@ -437,7 +437,7 @@ func (s *Service) GetNet(_ *http.Request, args *GetNetArgs, response *GetNetResp
 		return err
 	}
 
-	switch c, err := s.vm.state.GetNetToL1Conversion(args.NetID); err {
+	switch c, err := s.vm.state.GetNetToL1Conversion(args.ChainID); err {
 	case nil:
 		response.IsPermissioned = false
 		response.ConversionID = c.ConversionID
@@ -493,7 +493,7 @@ func (s *Service) GetNets(_ *http.Request, args *GetNetsArgs, response *GetNetsR
 
 	getAll := len(args.IDs) == 0
 	if getAll {
-		netIDs, err := s.vm.state.GetNetIDs() // all nets
+		netIDs, err := s.vm.state.GetChainIDs() // all nets
 		if err != nil {
 			return fmt.Errorf("error getting nets from database: %w", err)
 		}
@@ -600,9 +600,66 @@ func (s *Service) GetNets(_ *http.Request, args *GetNetsArgs, response *GetNetsR
 	return nil
 }
 
+// APIChain is the canonical wire-shape for a chain registered on the
+// platform via CreateNetworkTx. Replaces APINet — same fields, named
+// after the user-facing concept ("chain") rather than the internal
+// canonical naming. The wire encoding is byte-identical so a
+// deserializer that targets APIChain reads APINet responses and vice
+// versa; no proxies need to translate.
+type APIChain struct {
+	ID          ids.ID         `json:"id"`
+	ControlKeys []string       `json:"controlKeys"`
+	Threshold   avajson.Uint32 `json:"threshold"`
+}
+
+// GetChainsArgs are the arguments to GetChains. IDs is the optional
+// allowlist filter — empty list returns every chain (including the
+// primary network). Same shape as GetNetsArgs.
+type GetChainsArgs struct {
+	IDs []ids.ID `json:"ids"`
+}
+
+// GetChainsResponse is the response from GetChains. Same shape as
+// GetNetsResponse — `Chains` instead of `Nets`. Field names are
+// canonical going forward; downstream parsers should target this
+// struct.
+type GetChainsResponse struct {
+	Chains []APIChain `json:"chains"`
+}
+
+// GetChains is the canonical RPC for listing chains registered on the
+// platform. Behaviorally identical to GetNets (which it supersedes):
+// returns every chain when IDs is empty, otherwise filters to the
+// listed IDs, including the primary network sentinel
+// (constants.PrimaryNetworkID) regardless of filter — callers
+// deciding whether a chain is the primary network should compare the
+// returned ID rather than relying on omission.
+//
+// Use this in new code; GetNets stays available indefinitely for
+// wire-protocol compatibility but logs every call as deprecated.
+func (s *Service) GetChains(r *http.Request, args *GetChainsArgs, response *GetChainsResponse) error {
+	s.vm.log.Debug("API called",
+		"service", "platform",
+		"method", "getChains",
+	)
+	// Delegate to the existing implementation by translating shapes —
+	// avoids re-implementing the state walk and keeps the two methods
+	// in lock-step. APIChain is structurally identical to APINet (same
+	// JSON tags), so the cast is safe and free at runtime.
+	netsResp := &GetNetsResponse{}
+	if err := s.GetNets(r, &GetNetsArgs{IDs: args.IDs}, netsResp); err != nil {
+		return err
+	}
+	response.Chains = make([]APIChain, len(netsResp.Nets))
+	for i, n := range netsResp.Nets {
+		response.Chains[i] = APIChain(n)
+	}
+	return nil
+}
+
 // GetStakingAssetIDArgs are the arguments to GetStakingAssetID
 type GetStakingAssetIDArgs struct {
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 }
 
 // GetStakingAssetIDResponse is the response from calling GetStakingAssetID
@@ -618,19 +675,19 @@ func (s *Service) GetStakingAssetID(_ *http.Request, args *GetStakingAssetIDArgs
 		"method", "getStakingAssetID",
 	)
 
-	if args.NetID == constants.PrimaryNetworkID {
-		response.AssetID = s.vm.luxAssetID
+	if args.ChainID == constants.PrimaryNetworkID {
+		response.AssetID = s.vm.utxoAssetID
 		return nil
 	}
 
 	s.vm.lock.Lock()
 	defer s.vm.lock.Unlock()
 
-	transformNetIntf, err := s.vm.state.GetNetTransformation(args.NetID)
+	transformNetIntf, err := s.vm.state.GetNetTransformation(args.ChainID)
 	if err != nil {
 		return fmt.Errorf(
 			"failed fetching net transformation for %s: %w",
-			args.NetID,
+			args.ChainID,
 			err,
 		)
 	}
@@ -650,7 +707,7 @@ func (s *Service) GetStakingAssetID(_ *http.Request, args *GetStakingAssetIDArgs
 type GetCurrentValidatorsArgs struct {
 	// Net we're listing the validators of
 	// If omitted, defaults to primary network
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 	// NodeIDs of validators to request. If [NodeIDs]
 	// is empty, it fetches all current validators. If
 	// some nodeIDs are not currently validators, they
@@ -722,11 +779,11 @@ func (s *Service) GetCurrentValidators(request *http.Request, args *GetCurrentVa
 	defer s.vm.lock.Unlock()
 
 	// Check if net is L1
-	_, err := s.vm.state.GetNetToL1Conversion(args.NetID)
+	_, err := s.vm.state.GetNetToL1Conversion(args.ChainID)
 	if errors.Is(err, database.ErrNotFound) {
 		// Net is not L1, get validators for the net
 		reply.Validators, err = s.getPrimaryOrNetValidators(
-			args.NetID,
+			args.ChainID,
 			nodeIDs,
 		)
 		if err != nil {
@@ -741,7 +798,7 @@ func (s *Service) GetCurrentValidators(request *http.Request, args *GetCurrentVa
 	// Net is L1, get validators for L1
 	reply.Validators, err = s.getL1Validators(
 		request.Context(),
-		args.NetID,
+		args.ChainID,
 		nodeIDs,
 	)
 	if err != nil {
@@ -794,7 +851,7 @@ func (s *Service) getPrimaryOrNetValidators(netID ids.ID, nodeIDs set.Set[ids.No
 	targetStakers := make([]*state.Staker, 0, numNodeIDs)
 
 	// Validator's node ID as string --> Delegators to them
-	vdrToDelegators := map[ids.NodeID][]platformapi.PrimaryDelegator{}
+	vdrToDelegators := map[ids.NodeID][]platformapitypes.PrimaryDelegator{}
 
 	validators := []any{}
 
@@ -824,7 +881,7 @@ func (s *Service) getPrimaryOrNetValidators(netID ids.ID, nodeIDs set.Set[ids.No
 			}
 			targetStakers = append(targetStakers, staker)
 
-			// TODO: avoid iterating over delegators when numNodeIDs > 1.
+			// Delegator iteration happens per-nodeID; acceptable for small numNodeIDs.
 			delegatorsIt, err := s.vm.state.GetCurrentDelegatorIterator(netID, nodeID)
 			if err != nil {
 				return nil, err
@@ -876,8 +933,8 @@ func (s *Service) getPrimaryOrNetValidators(netID ids.ID, nodeIDs set.Set[ids.No
 			}
 
 			var (
-				validationRewardOwner *platformapi.Owner
-				delegationRewardOwner *platformapi.Owner
+				validationRewardOwner *platformapitypes.Owner
+				delegationRewardOwner *platformapitypes.Owner
 			)
 			validationOwner, ok := attr.validationRewardsOwner.(*secp256k1fx.OutputOwners)
 			if ok {
@@ -894,7 +951,7 @@ func (s *Service) getPrimaryOrNetValidators(netID ids.ID, nodeIDs set.Set[ids.No
 				}
 			}
 
-			vdr := platformapi.PermissionlessValidator{
+			vdr := platformapitypes.PermissionlessValidator{
 				Staker:                 apiStaker,
 				Uptime:                 uptime,
 				Connected:              connected,
@@ -908,7 +965,7 @@ func (s *Service) getPrimaryOrNetValidators(netID ids.ID, nodeIDs set.Set[ids.No
 			validators = append(validators, vdr)
 
 		case txs.PrimaryNetworkDelegatorCurrentPriority, txs.NetPermissionlessDelegatorCurrentPriority:
-			var rewardOwner *platformapi.Owner
+			var rewardOwner *platformapitypes.Owner
 			// If we are handling multiple nodeIDs, we don't return the
 			// delegator information.
 			if numNodeIDs == 1 {
@@ -925,7 +982,7 @@ func (s *Service) getPrimaryOrNetValidators(netID ids.ID, nodeIDs set.Set[ids.No
 				}
 			}
 
-			delegator := platformapi.PrimaryDelegator{
+			delegator := platformapitypes.PrimaryDelegator{
 				Staker:          apiStaker,
 				RewardOwner:     rewardOwner,
 				PotentialReward: &potentialReward,
@@ -942,7 +999,7 @@ func (s *Service) getPrimaryOrNetValidators(netID ids.ID, nodeIDs set.Set[ids.No
 
 	// handle delegators' information
 	for i, vdrIntf := range validators {
-		vdr, ok := vdrIntf.(platformapi.PermissionlessValidator)
+		vdr, ok := vdrIntf.(platformapitypes.PermissionlessValidator)
 		if !ok {
 			continue
 		}
@@ -950,7 +1007,7 @@ func (s *Service) getPrimaryOrNetValidators(netID ids.ID, nodeIDs set.Set[ids.No
 		if !ok {
 			// If we are expected to populate the delegators field, we should
 			// always return a non-nil value.
-			delegators = []platformapi.PrimaryDelegator{}
+			delegators = []platformapitypes.PrimaryDelegator{}
 		}
 		delegatorCount := avajson.Uint64(len(delegators))
 		delegatorWeight := avajson.Uint64(0)
@@ -976,8 +1033,8 @@ type GetL1ValidatorArgs struct {
 }
 
 type GetL1ValidatorReply struct {
-	platformapi.APIL1Validator
-	NetID ids.ID `json:"netID"`
+	platformapitypes.APIL1Validator
+	ChainID ids.ID `json:"netID"`
 	// Height is the height of the last accepted block
 	Height avajson.Uint64 `json:"height"`
 }
@@ -1009,34 +1066,34 @@ func (s *Service) GetL1Validator(r *http.Request, args *GetL1ValidatorArgs, repl
 	}
 
 	reply.APIL1Validator = apiVdr
-	reply.NetID = l1Validator.ChainID
+	reply.ChainID = l1Validator.ChainID
 	reply.Height = avajson.Uint64(height)
 	return nil
 }
 
-func (s *Service) convertL1ValidatorToAPI(vdr state.L1Validator) (platformapi.APIL1Validator, error) {
+func (s *Service) convertL1ValidatorToAPI(vdr state.L1Validator) (platformapitypes.APIL1Validator, error) {
 	var remainingBalanceOwner message.PChainOwner
 	if _, err := txs.Codec.Unmarshal(vdr.RemainingBalanceOwner, &remainingBalanceOwner); err != nil {
-		return platformapi.APIL1Validator{}, fmt.Errorf("failed unmarshalling remaining balance owner: %w", err)
+		return platformapitypes.APIL1Validator{}, fmt.Errorf("failed unmarshalling remaining balance owner: %w", err)
 	}
 	remainingBalanceAPIOwner, err := s.getAPIOwner(&secp256k1fx.OutputOwners{
 		Threshold: remainingBalanceOwner.Threshold,
 		Addrs:     remainingBalanceOwner.Addresses,
 	})
 	if err != nil {
-		return platformapi.APIL1Validator{}, fmt.Errorf("failed formatting remaining balance owner: %w", err)
+		return platformapitypes.APIL1Validator{}, fmt.Errorf("failed formatting remaining balance owner: %w", err)
 	}
 
 	var deactivationOwner message.PChainOwner
 	if _, err := txs.Codec.Unmarshal(vdr.DeactivationOwner, &deactivationOwner); err != nil {
-		return platformapi.APIL1Validator{}, fmt.Errorf("failed unmarshalling deactivation owner: %w", err)
+		return platformapitypes.APIL1Validator{}, fmt.Errorf("failed unmarshalling deactivation owner: %w", err)
 	}
 	deactivationAPIOwner, err := s.getAPIOwner(&secp256k1fx.OutputOwners{
 		Threshold: deactivationOwner.Threshold,
 		Addrs:     deactivationOwner.Addresses,
 	})
 	if err != nil {
-		return platformapi.APIL1Validator{}, fmt.Errorf("failed formatting deactivation owner: %w", err)
+		return platformapitypes.APIL1Validator{}, fmt.Errorf("failed formatting deactivation owner: %w", err)
 	}
 
 	pubKey := types.JSONByteSlice(bls.PublicKeyToCompressedBytes(
@@ -1044,11 +1101,11 @@ func (s *Service) convertL1ValidatorToAPI(vdr state.L1Validator) (platformapi.AP
 	))
 	minNonce := avajson.Uint64(vdr.MinNonce)
 
-	apiVdr := platformapi.APIL1Validator{
+	apiVdr := platformapitypes.APIL1Validator{
 		NodeID:    vdr.NodeID,
 		StartTime: avajson.Uint64(vdr.StartTime),
 		Weight:    avajson.Uint64(vdr.Weight),
-		BaseL1Validator: platformapi.BaseL1Validator{
+		BaseL1Validator: platformapitypes.BaseL1Validator{
 			ValidationID:          &vdr.ValidationID,
 			PublicKey:             &pubKey,
 			RemainingBalanceOwner: remainingBalanceAPIOwner,
@@ -1068,7 +1125,7 @@ func (s *Service) convertL1ValidatorToAPI(vdr state.L1Validator) (platformapi.AP
 
 // GetCurrentSupplyArgs are the arguments for calling GetCurrentSupply
 type GetCurrentSupplyArgs struct {
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 }
 
 // GetCurrentSupplyReply are the results from calling GetCurrentSupply
@@ -1087,7 +1144,7 @@ func (s *Service) GetCurrentSupply(r *http.Request, args *GetCurrentSupplyArgs, 
 	s.vm.lock.Lock()
 	defer s.vm.lock.Unlock()
 
-	supply, err := s.vm.state.GetCurrentSupply(args.NetID)
+	supply, err := s.vm.state.GetCurrentSupply(args.ChainID)
 	if err != nil {
 		return fmt.Errorf("fetching current supply failed: %w", err)
 	}
@@ -1110,7 +1167,7 @@ type SampleValidatorsArgs struct {
 
 	// ID of net to sample validators from
 	// If omitted, defaults to the primary network
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 }
 
 // SampleValidatorsReply are the results from calling Sample
@@ -1126,16 +1183,8 @@ func (s *Service) SampleValidators(_ *http.Request, args *SampleValidatorsArgs, 
 		"size", uint16(args.Size),
 	)
 
-	// Sample is not available in consensus validators.Manager
-	// For now, return empty list
-	// TODO: Implement sampling when validators.Manager is properly integrated
-	// sample, err := s.vm.Validators.Sample(args.NetID, int(args.Size))
-	// if err != nil {
-	// 	return fmt.Errorf("sampling %s errored with %w", args.NetID, err)
-	// }
-
-	reply.Validators = []ids.NodeID{}
-	return nil
+	// Sampling is not supported by validators.Manager; return an error.
+	return fmt.Errorf("validator sampling is not supported")
 }
 
 // GetBlockchainStatusArgs is the arguments for calling GetBlockchainStatus
@@ -1219,7 +1268,7 @@ func (s *Service) nodeValidates(blockchainID ids.ID) bool {
 		return false
 	}
 
-	_, isValidator := s.vm.Validators.GetValidator(chain.ValidateNetworkID, s.vm.nodeID)
+	_, isValidator := s.vm.Validators.GetValidator(chain.ChainID, s.vm.nodeID)
 	return isValidator
 }
 
@@ -1256,7 +1305,7 @@ type ValidatedByArgs struct {
 // ValidatedByResponse is the reply from calling ValidatedBy
 type ValidatedByResponse struct {
 	// ID of the Net validating the specified blockchain
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 }
 
 // ValidatedBy returns the ID of the Net that validates [args.BlockchainID]
@@ -1269,15 +1318,15 @@ func (s *Service) ValidatedBy(r *http.Request, args *ValidatedByArgs, response *
 	s.vm.lock.Lock()
 	defer s.vm.lock.Unlock()
 
-	// GetNetID is not available in the current validators.Manager interface
+	// GetChainID is not available in the current validators.Manager interface
 	// Return primary network for now
-	response.NetID = constants.PrimaryNetworkID
+	response.ChainID = constants.PrimaryNetworkID
 	return nil
 }
 
 // ValidatesArgs are the arguments to Validates
 type ValidatesArgs struct {
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 }
 
 // ValidatesResponse is the response from calling Validates
@@ -1285,7 +1334,7 @@ type ValidatesResponse struct {
 	BlockchainIDs []ids.ID `json:"blockchainIDs"`
 }
 
-// Validates returns the IDs of the blockchains validated by [args.NetID]
+// Validates returns the IDs of the blockchains validated by [args.ChainID]
 func (s *Service) Validates(_ *http.Request, args *ValidatesArgs, response *ValidatesResponse) error {
 	s.vm.log.Debug("API called",
 		"service", "platform",
@@ -1295,25 +1344,25 @@ func (s *Service) Validates(_ *http.Request, args *ValidatesArgs, response *Vali
 	s.vm.lock.Lock()
 	defer s.vm.lock.Unlock()
 
-	if args.NetID != constants.PrimaryNetworkID {
-		netTx, _, err := s.vm.state.GetTx(args.NetID)
+	if args.ChainID != constants.PrimaryNetworkID {
+		netTx, _, err := s.vm.state.GetTx(args.ChainID)
 		if err != nil {
 			return fmt.Errorf(
 				"problem retrieving net %q: %w",
-				args.NetID,
+				args.ChainID,
 				err,
 			)
 		}
-		_, ok := netTx.Unsigned.(*txs.CreateNetworkTx)
+		_, ok := netTx.Unsigned.(*txs.CreateChainTx)
 		if !ok {
-			return fmt.Errorf("%q is not a net", args.NetID)
+			return fmt.Errorf("%q is not a net", args.ChainID)
 		}
 	}
 
 	// Get the chains that exist
-	chains, err := s.vm.state.GetChains(args.NetID)
+	chains, err := s.vm.state.GetChains(args.ChainID)
 	if err != nil {
-		return fmt.Errorf("problem retrieving chains for net %q: %w", args.NetID, err)
+		return fmt.Errorf("problem retrieving chains for net %q: %w", args.ChainID, err)
 	}
 
 	response.BlockchainIDs = make([]ids.ID, len(chains))
@@ -1332,7 +1381,7 @@ type APIBlockchain struct {
 	Name string `json:"name"`
 
 	// Net that validates the blockchain
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 
 	// Virtual Machine the blockchain runs
 	VMID ids.ID `json:"vmID"`
@@ -1354,7 +1403,7 @@ func (s *Service) GetBlockchains(_ *http.Request, _ *struct{}, response *GetBloc
 	s.vm.lock.Lock()
 	defer s.vm.lock.Unlock()
 
-	netIDs, err := s.vm.state.GetNetIDs()
+	netIDs, err := s.vm.state.GetChainIDs()
 	if err != nil {
 		return fmt.Errorf("couldn't retrieve nets: %w", err)
 	}
@@ -1379,7 +1428,7 @@ func (s *Service) GetBlockchains(_ *http.Request, _ *struct{}, response *GetBloc
 			response.Blockchains = append(response.Blockchains, APIBlockchain{
 				ID:    chainID,
 				Name:  chain.BlockchainName,
-				NetID: netID,
+				ChainID: netID,
 				VMID:  chain.VMID,
 			})
 		}
@@ -1398,7 +1447,7 @@ func (s *Service) GetBlockchains(_ *http.Request, _ *struct{}, response *GetBloc
 		response.Blockchains = append(response.Blockchains, APIBlockchain{
 			ID:    chainID,
 			Name:  chain.BlockchainName,
-			NetID: constants.PrimaryNetworkID,
+			ChainID: constants.PrimaryNetworkID,
 			VMID:  chain.VMID,
 		})
 	}
@@ -1406,7 +1455,7 @@ func (s *Service) GetBlockchains(_ *http.Request, _ *struct{}, response *GetBloc
 	return nil
 }
 
-func (s *Service) IssueTx(_ *http.Request, args *api.FormattedTx, response *api.JSONTxID) error {
+func (s *Service) IssueTx(_ *http.Request, args *apitypes.FormattedTx, response *apitypes.JSONTxID) error {
 	s.vm.log.Debug("API called",
 		"service", "platform",
 		"method", "issueTx",
@@ -1429,7 +1478,7 @@ func (s *Service) IssueTx(_ *http.Request, args *api.FormattedTx, response *api.
 	return nil
 }
 
-func (s *Service) GetTx(_ *http.Request, args *api.GetTxArgs, response *api.GetTxReply) error {
+func (s *Service) GetTx(_ *http.Request, args *apitypes.GetTxArgs, response *apitypes.GetTxReply) error {
 	s.vm.log.Debug("API called",
 		"service", "platform",
 		"method", "getTx",
@@ -1446,7 +1495,7 @@ func (s *Service) GetTx(_ *http.Request, args *api.GetTxArgs, response *api.GetT
 
 	var result any
 	if args.Encoding == formatting.JSON {
-		tx.Unsigned.InitCtx(s.vm.ctx)
+		tx.Unsigned.InitRuntime(s.vm.rt)
 		result = tx
 	} else {
 		result, err = formatting.Encode(args.Encoding, tx.Bytes())
@@ -1494,7 +1543,13 @@ func (s *Service) GetTxStatus(_ *http.Request, args *GetTxStatusArgs, response *
 	preferredID := s.vm.manager.Preferred()
 	onAccept, ok := s.vm.manager.GetState(preferredID)
 	if !ok {
-		return fmt.Errorf("could not retrieve state for block %s", preferredID)
+		// Preferred state may not be cached after recent block acceptance.
+		// Fall back to last accepted state.
+		lastAccepted := s.vm.manager.LastAccepted()
+		onAccept, ok = s.vm.manager.GetState(lastAccepted)
+		if !ok {
+			return fmt.Errorf("could not retrieve state for block %s", preferredID)
+		}
 	}
 
 	_, _, err = onAccept.GetTx(args.TxID)
@@ -1529,7 +1584,7 @@ func (s *Service) GetTxStatus(_ *http.Request, args *GetTxStatusArgs, response *
 }
 
 type GetStakeArgs struct {
-	api.JSONAddresses
+	apitypes.JSONAddresses
 	ValidatorsOnly bool                `json:"validatorsOnly"`
 	Encoding       formatting.Encoding `json:"encoding"`
 }
@@ -1617,7 +1672,7 @@ func (s *Service) GetStake(_ *http.Request, args *GetStakeArgs, response *GetSta
 	}
 
 	response.Stakeds = newJSONBalanceMap(totalAmountStaked)
-	response.Staked = response.Stakeds[s.vm.luxAssetID]
+	response.Staked = response.Stakeds[s.vm.utxoAssetID]
 	response.Outputs = make([]string, len(stakedOuts))
 	for i, output := range stakedOuts {
 		bytes, err := txs.Codec.Marshal(txs.CodecVersion, output)
@@ -1636,7 +1691,7 @@ func (s *Service) GetStake(_ *http.Request, args *GetStakeArgs, response *GetSta
 
 // GetMinStakeArgs are the arguments for calling GetMinStake.
 type GetMinStakeArgs struct {
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 }
 
 // GetMinStakeReply is the response from calling GetMinStake.
@@ -1654,7 +1709,7 @@ func (s *Service) GetMinStake(_ *http.Request, args *GetMinStakeArgs, reply *Get
 		"method", "getMinStake",
 	)
 
-	if args.NetID == constants.PrimaryNetworkID {
+	if args.ChainID == constants.PrimaryNetworkID {
 		reply.MinValidatorStake = avajson.Uint64(s.vm.MinValidatorStake)
 		reply.MinDelegatorStake = avajson.Uint64(s.vm.MinDelegatorStake)
 		return nil
@@ -1663,11 +1718,11 @@ func (s *Service) GetMinStake(_ *http.Request, args *GetMinStakeArgs, reply *Get
 	s.vm.lock.Lock()
 	defer s.vm.lock.Unlock()
 
-	transformNetIntf, err := s.vm.state.GetNetTransformation(args.NetID)
+	transformNetIntf, err := s.vm.state.GetNetTransformation(args.ChainID)
 	if err != nil {
 		return fmt.Errorf(
 			"failed fetching net transformation for %s: %w",
-			args.NetID,
+			args.ChainID,
 			err,
 		)
 	}
@@ -1689,7 +1744,7 @@ func (s *Service) GetMinStake(_ *http.Request, args *GetMinStakeArgs, reply *Get
 type GetTotalStakeArgs struct {
 	// Net we're getting the total stake
 	// If omitted returns Primary network weight
-	NetID ids.ID `json:"netID"`
+	ChainID ids.ID `json:"netID"`
 }
 
 // GetTotalStakeReply is the response from calling GetTotalStake.
@@ -1707,7 +1762,7 @@ func (s *Service) GetTotalStake(_ *http.Request, args *GetTotalStakeArgs, reply 
 		"method", "getTotalStake",
 	)
 
-	totalWeight, err := s.vm.Validators.TotalWeight(args.NetID)
+	totalWeight, err := s.vm.Validators.TotalWeight(args.ChainID)
 	if err != nil {
 		return fmt.Errorf("couldn't get total weight: %w", err)
 	}
@@ -1729,7 +1784,7 @@ type GetRewardUTXOsReply struct {
 
 // GetRewardUTXOs returns the UTXOs that were rewarded after the provided
 // transaction's staking period ended.
-func (s *Service) GetRewardUTXOs(_ *http.Request, args *api.GetTxArgs, reply *GetRewardUTXOsReply) error {
+func (s *Service) GetRewardUTXOs(_ *http.Request, args *apitypes.GetTxArgs, reply *GetRewardUTXOsReply) error {
 	s.vm.log.Debug("deprecated API called",
 		"service", "platform",
 		"method", "getRewardUTXOs",
@@ -1783,8 +1838,8 @@ func (s *Service) GetTimestamp(_ *http.Request, _ *struct{}, reply *GetTimestamp
 
 // GetValidatorsAtArgs is the response from GetValidatorsAt
 type GetValidatorsAtArgs struct {
-	Height platformapi.Height `json:"height"`
-	NetID  ids.ID             `json:"netID"`
+	Height platformapitypes.Height `json:"height"`
+	ChainID  ids.ID             `json:"netID"`
 }
 
 type jsonGetValidatorOutput struct {
@@ -1856,7 +1911,7 @@ func (s *Service) GetValidatorsAt(r *http.Request, args *GetValidatorsAtArgs, re
 		log.String("method", "getValidatorsAt"),
 		log.Uint64("height", uint64(args.Height)),
 		log.Bool("isProposed", args.Height.IsProposed()),
-		log.Stringer("netID", args.NetID),
+		log.Stringer("netID", args.ChainID),
 	)
 
 	s.vm.lock.Lock()
@@ -1875,7 +1930,7 @@ func (s *Service) GetValidatorsAt(r *http.Request, args *GetValidatorsAtArgs, re
 		height = lastAcceptedBlock.Height()
 	}
 
-	reply.Validators, err = s.vm.GetValidatorSet(ctx, height, args.NetID)
+	reply.Validators, err = s.vm.GetValidatorSet(ctx, height, args.ChainID)
 	if err != nil {
 		return fmt.Errorf("failed to get validator set: %w", err)
 	}
@@ -1884,12 +1939,12 @@ func (s *Service) GetValidatorsAt(r *http.Request, args *GetValidatorsAtArgs, re
 
 // GetAllValidatorsAtArgs are the arguments to GetAllValidatorsAt
 type GetAllValidatorsAtArgs struct {
-	Height platformapi.Height `json:"height"`
+	Height platformapitypes.Height `json:"height"`
 }
 
 // GetAllValidatorsAtReply is the response from GetAllValidatorsAt
 type GetAllValidatorsAtReply struct {
-	// Map of NetID -> ValidatorSet
+	// Map of ChainID -> ValidatorSet
 	ValidatorSets map[ids.ID]map[ids.NodeID]*validators.GetValidatorOutput `json:"validatorSets"`
 }
 
@@ -1919,7 +1974,7 @@ func (s *Service) GetAllValidatorsAt(r *http.Request, args *GetAllValidatorsAtAr
 	}
 
 	// Get all net IDs
-	netIDs, err := s.vm.state.GetNetIDs()
+	netIDs, err := s.vm.state.GetChainIDs()
 	if err != nil {
 		return fmt.Errorf("failed to get net IDs: %w", err)
 	}
@@ -1946,7 +2001,7 @@ func (s *Service) GetAllValidatorsAt(r *http.Request, args *GetAllValidatorsAtAr
 	return nil
 }
 
-func (s *Service) GetBlock(_ *http.Request, args *api.GetBlockArgs, response *api.GetBlockResponse) error {
+func (s *Service) GetBlock(_ *http.Request, args *apitypes.GetBlockArgs, response *apitypes.GetBlockResponse) error {
 	s.vm.log.Debug("API called",
 		"service", "platform",
 		"method", "getBlock",
@@ -1965,7 +2020,7 @@ func (s *Service) GetBlock(_ *http.Request, args *api.GetBlockArgs, response *ap
 
 	var result any
 	if args.Encoding == formatting.JSON {
-		// block.InitCtx(s.vm.ctx)
+		// block.InitRuntime(s.vm.rt)
 		result = block
 	} else {
 		result, err = formatting.Encode(args.Encoding, block.Bytes())
@@ -1979,7 +2034,7 @@ func (s *Service) GetBlock(_ *http.Request, args *api.GetBlockArgs, response *ap
 }
 
 // GetBlockByHeight returns the block at the given height.
-func (s *Service) GetBlockByHeight(_ *http.Request, args *api.GetBlockByHeightArgs, response *api.GetBlockResponse) error {
+func (s *Service) GetBlockByHeight(_ *http.Request, args *apitypes.GetBlockByHeightArgs, response *apitypes.GetBlockResponse) error {
 	s.vm.log.Debug("API called",
 		"service", "platform",
 		"method", "getBlockByHeight",
@@ -2007,7 +2062,7 @@ func (s *Service) GetBlockByHeight(_ *http.Request, args *api.GetBlockByHeightAr
 
 	var result any
 	if args.Encoding == formatting.JSON {
-		// block.InitCtx(s.vm.ctx)
+		// block.InitRuntime(s.vm.rt)
 		result = block
 	} else {
 		result, err = formatting.Encode(args.Encoding, block.Bytes())
@@ -2094,8 +2149,8 @@ func (s *Service) GetValidatorFeeState(_ *http.Request, _ *struct{}, reply *GetV
 	return nil
 }
 
-func (s *Service) getAPIOwner(owner *secp256k1fx.OutputOwners) (*platformapi.Owner, error) {
-	apiOwner := &platformapi.Owner{
+func (s *Service) getAPIOwner(owner *secp256k1fx.OutputOwners) (*platformapitypes.Owner, error) {
+	apiOwner := &platformapitypes.Owner{
 		Locktime:  avajson.Uint64(owner.Locktime),
 		Threshold: avajson.Uint32(owner.Threshold),
 		Addresses: make([]string, 0, len(owner.Addrs)),
@@ -2156,8 +2211,8 @@ func getStakeHelper(tx *txs.Tx, addrs set.Set[ids.ShortID], totalAmountStaked ma
 	return stakedOuts
 }
 
-func toPlatformStaker(staker *state.Staker) platformapi.Staker {
-	return platformapi.Staker{
+func toPlatformStaker(staker *state.Staker) platformapitypes.Staker {
+	return platformapitypes.Staker{
 		TxID:      staker.TxID,
 		StartTime: avajson.Uint64(staker.StartTime.Unix()),
 		EndTime:   avajson.Uint64(staker.EndTime.Unix()),

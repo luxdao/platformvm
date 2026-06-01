@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package validators
@@ -10,20 +10,20 @@ import (
 	"maps"
 	"time"
 
-	"github.com/luxfi/cache"
-	"github.com/luxfi/cache/lru"
-	validators "github.com/luxfi/consensus/validator"
+	validators "github.com/luxfi/validators"
 	"github.com/luxfi/constants"
-	"github.com/luxfi/container/window"
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/block"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/metrics"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/status"
-	"github.com/luxfi/platformvm/txs"
+	"github.com/luxfi/node/cache"
+	"github.com/luxfi/node/cache/lru"
+	"github.com/luxfi/node/vms/platformvm/block"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/metrics"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/status"
+	"github.com/luxfi/node/vms/platformvm/txs"
 	"github.com/luxfi/timer/mockable"
+	"github.com/luxfi/container/window"
 )
 
 const (
@@ -287,7 +287,7 @@ func (m *manager) makeValidatorSet(
 	// Verify that the target height is not in the future
 	if currentHeight < targetHeight {
 		return nil, 0, fmt.Errorf(
-			"%w with NetID = %s: current P-chain height (%d) < requested P-Chain height (%d)",
+			"%w with ChainID = %s: current P-chain height (%d) < requested P-Chain height (%d)",
 			errUnfinalizedHeight,
 			netID,
 			currentHeight,
@@ -374,7 +374,7 @@ func (m *manager) getCurrentValidatorSet(
 	return result, nil
 }
 
-func (m *manager) GetNetID(_ context.Context, chainID ids.ID) (ids.ID, error) {
+func (m *manager) GetNetworkID(chainID ids.ID) (ids.ID, error) {
 	if chainID == constants.PlatformChainID {
 		return constants.PrimaryNetworkID, nil
 	}
@@ -391,7 +391,14 @@ func (m *manager) GetNetID(_ context.Context, chainID ids.ID) (ids.ID, error) {
 	if !ok {
 		return ids.Empty, fmt.Errorf("%q is not a blockchain", chainID)
 	}
-	return chain.ValidateNetworkID, nil
+	return chain.ChainID, nil
+}
+
+func (m *manager) GetChainID(netID ids.ID) (ids.ID, error) {
+	if netID == constants.PrimaryNetworkID {
+		return constants.PlatformChainID, nil
+	}
+	return netID, nil
 }
 
 func (m *manager) OnAcceptedBlockID(blkID ids.ID) {

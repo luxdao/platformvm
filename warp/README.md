@@ -2,7 +2,7 @@
 
 Lux Interchain Messaging (ICM) provides a primitive for cross-chain communication on the Lux Network.
 
-The Lux P-Chain provides an index of every network's validator set on the Lux Network, including the BLS public key of each validator (as of the [Banff Upgrade](https://github.com/luxfi/node/releases/v1.9.0)). ICM utilizes the weighted validator sets stored on the P-Chain to build a cross-chain communication protocol between any two networks on Lux.
+The Lux P-Chain provides an index of every network's validator set on the Lux Network, including the BLS public key of each validator. ICM utilizes the weighted validator sets stored on the P-Chain to build a cross-chain communication protocol between any two networks on Lux.
 
 Any Virtual Machine (VM) on Lux can integrate Lux Interchain Messaging to send and receive messages cross-chain.
 
@@ -93,7 +93,7 @@ Once the validator set of a blockchain is willing to sign an arbitrary message `
 
 ## Verifying / Receiving a Lux Interchain Message
 
-Lux Interchain Messages are verified within the context of a specific P-Chain height included in the [ProposerVM](../../proposervm/README.md)'s header. The P-Chain height is provided as context to the underlying VM when verifying the underlying VM's blocks (implemented by the optional interface [WithVerifyContext](../../../consensus/engine/consensusman/block/block_context_vm.go)).
+Lux Interchain Messages are verified within the context of a specific P-Chain height included in the [ProposerVM](../../proposervm/README.md)'s header. The P-Chain height is provided as context to the underlying VM when verifying the underlying VM's blocks (implemented by the optional interface [WithVerifyRuntime](../../../consensus/engine/consensusman/block/block_context_vm.go)).
 
 To verify the message, the underlying VM utilizes this `warp` package to perform the following steps:
 
@@ -126,23 +126,23 @@ Two strategies to provide that mechanism are:
 
 ## Warp 1.5: Quantum-Safe Cross-Chain Messaging
 
-Warp 1.5 extends Lux Interchain Messaging with post-quantum cryptographic security using Ringtail threshold signatures and ML-KEM encryption.
+Warp 1.5 extends Lux Interchain Messaging with post-quantum cryptographic security using Corona threshold signatures and ML-KEM encryption.
 
 ### Signature Types
 
 Warp 1.5 introduces new signature types for quantum-safe messaging:
 
 1. **BitSetSignature** (Warp 1.0): Classical BLS aggregate signatures
-2. **RingtailSignature** (Warp 1.5 - Recommended): Post-quantum threshold signatures using LWE
+2. **CoronaSignature** (Warp 1.5 - Recommended): Post-quantum threshold signatures using LWE
 3. **EncryptedWarpPayload** (Warp 1.5): ML-KEM + AES-256-GCM encrypted cross-chain payloads
-4. **HybridBLSRTSignature** (Deprecated): BLS + Ringtail hybrid for transition period
+4. **HybridBLSRTSignature** (Deprecated): BLS + Corona hybrid for transition period
 
-### RingtailSignature
+### CoronaSignature
 
-Ringtail is a lattice-based threshold signature scheme from LWE (Learning With Errors).
+Corona is a lattice-based threshold signature scheme from LWE (Learning With Errors).
 
 - **Paper**: https://eprint.iacr.org/2024/1113
-- **Implementation**: github.com/luxfi/ringtail
+- **Implementation**: github.com/luxfi/corona
 - **Properties**:
   - Post-quantum secure (based on LWE hardness)
   - Native threshold support (t-of-n signing in 2 rounds)
@@ -207,14 +207,14 @@ const (
 ### Migration Path
 
 1. **Pre-quantum (Current)**: BLS-only (`BitSetSignature`)
-2. **Transition**: Support both BLS and Ringtail signatures
-3. **Post-quantum (Warp 1.5)**: Ringtail-only (`RingtailSignature`) recommended
+2. **Transition**: Support both BLS and Corona signatures
+3. **Post-quantum (Warp 1.5)**: Corona-only (`CoronaSignature`) recommended
 
 ### Security Levels
 
 | Component | Algorithm | Security Level |
 |-----------|-----------|----------------|
-| Threshold Signatures | Ringtail (LWE) | Post-quantum secure |
+| Threshold Signatures | Corona (LWE) | Post-quantum secure |
 | Key Encapsulation | ML-KEM-768 | NIST Level 3 (192-bit PQ) |
 | Symmetric Encryption | AES-256-GCM | 256-bit classical |
 | Legacy Signatures | BLS | Classical (for compatibility) |

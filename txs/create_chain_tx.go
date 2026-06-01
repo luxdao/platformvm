@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
@@ -8,11 +8,11 @@ import (
 	"errors"
 	"unicode"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
+	"github.com/luxfi/node/vms/components/verify"
 	"github.com/luxfi/utils"
-	"github.com/luxfi/vm/components/verify"
 )
 
 const (
@@ -36,8 +36,8 @@ var (
 type CreateChainTx struct {
 	// Metadata, inputs and outputs
 	BaseTx `serialize:"true"`
-	// ID of the Network that validates this chain
-	ValidateNetworkID ids.ID `serialize:"true" json:"networkID"`
+	// ID of the Chain that validates this blockchain
+	ChainID ids.ID `serialize:"true" json:"chainID"`
 	// A human readable name for the blockchain; need not be unique
 	BlockchainName string `serialize:"true" json:"blockchainName"`
 	// ID of the VM running on the new blockchain
@@ -50,13 +50,13 @@ type CreateChainTx struct {
 	ChainAuth verify.Verifiable `serialize:"true" json:"chainAuthorization"`
 }
 
-func (tx *CreateChainTx) SyntacticVerify(ctx *consensusctx.Context) error {
+func (tx *CreateChainTx) SyntacticVerify(rt *runtime.Runtime) error {
 	switch {
 	case tx == nil:
 		return ErrNilTx
 	case tx.SyntacticallyVerified: // already passed syntactic verification
 		return nil
-	case tx.ValidateNetworkID == constants.PrimaryNetworkID:
+	case tx.ChainID == constants.PrimaryNetworkID:
 		return ErrCantValidatePrimaryNetwork
 	case len(tx.BlockchainName) > MaxNameLen:
 		return errNameTooLong
@@ -74,7 +74,7 @@ func (tx *CreateChainTx) SyntacticVerify(ctx *consensusctx.Context) error {
 		}
 	}
 
-	if err := tx.BaseTx.SyntacticVerify(ctx); err != nil {
+	if err := tx.BaseTx.SyntacticVerify(rt); err != nil {
 		return err
 	}
 	if err := tx.ChainAuth.Verify(); err != nil {
@@ -89,8 +89,8 @@ func (tx *CreateChainTx) Visit(visitor Visitor) error {
 	return visitor.CreateChainTx(tx)
 }
 
-// InitializeWithContext initializes the transaction with consensus context
-func (tx *CreateChainTx) InitializeWithContext(ctx context.Context) error {
+// InitializeWithRuntime initializes the transaction with Runtime
+func (tx *CreateChainTx) Initialize(ctx context.Context) error {
 	// Initialize any context-dependent fields here
 	return nil
 }

@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txstest
@@ -9,44 +9,50 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/constants"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/state"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/warp/message"
-	"github.com/luxfi/sdk/wallet/chain/p/builder"
-	"github.com/luxfi/sdk/wallet/chain/p/signer"
-	"github.com/luxfi/sdk/wallet/chain/p/wallet"
-	"github.com/luxfi/sdk/wallet/primary/common"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/state"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/warp/message"
+	"github.com/luxfi/node/wallet/chain/p/builder"
+	"github.com/luxfi/node/wallet/chain/p/signer"
+	"github.com/luxfi/node/wallet/chain/p/wallet"
+	"github.com/luxfi/node/wallet/network/primary/common"
+	"github.com/luxfi/node/vms/platformvm/fx"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
+// NewWallet creates a test wallet for P-chain transactions.
+//
+// Parameters:
+//   - ownedNetworkIDs: Network IDs (L1 validator sets) that the keychain owns (for GetNetOwner lookups)
+//   - validationIDs: L1 validator IDs for deactivation owner lookups
+//   - importSourceChainIDs: Chain IDs to check for importable atomic UTXOs
 func NewWallet(
 	t testing.TB,
-	ctx *consensusctx.Context,
+	rt *runtime.Runtime,
 	cfg *config.Config,
 	state state.State,
 	kc *secp256k1fx.Keychain,
-	netIDs []ids.ID,
+	ownedNetworkIDs []ids.ID,
 	validationIDs []ids.ID,
-	chainIDs []ids.ID,
+	importSourceChainIDs []ids.ID,
 ) wallet.Wallet {
 	return NewWalletWithOptions(
 		t,
-		ctx,
+		rt,
 		WalletConfig{
 			Config:      cfg,
 			InternalCfg: nil, // No dynamic fees by default
 		},
 		state,
 		kc,
-		netIDs,
+		ownedNetworkIDs,
 		validationIDs,
-		chainIDs,
+		importSourceChainIDs,
 	)
 }
 
@@ -57,13 +63,13 @@ type WalletConfig struct {
 
 func NewWalletWithOptions(
 	t testing.TB,
-	ctx *consensusctx.Context,
+	rt *runtime.Runtime,
 	wCfg WalletConfig,
 	state state.State,
 	kc *secp256k1fx.Keychain,
-	netIDs []ids.ID,
+	ownedNetworkIDs []ids.ID,
 	validationIDs []ids.ID,
-	chainIDs []ids.ID,
+	importSourceChainIDs []ids.ID,
 ) wallet.Wallet {
 	var (
 		require = require.New(t)
@@ -83,10 +89,11 @@ func NewWalletWithOptions(
 		))
 	}
 
-	// Add cross-chain UTXOs from shared memory for import transactions
-	if sm, ok := ctx.SharedMemory.(interface {
+	// Add cross-chain UTXOs from shared memory for import transactions.
+	// importSourceChainIDs are chains that have exported UTXOs to us (P-Chain).
+	if sm, ok := rt.SharedMemory.(interface {
 		Indexed(chainID ids.ID, addrs [][]byte, startAddr, startUTXO []byte, limit int) ([][]byte, []byte, []byte, error)
-	}); ok && len(chainIDs) > 0 {
+	}); ok && len(importSourceChainIDs) > 0 {
 		// Convert addresses to [][]byte for SharedMemory API
 		addrsList := addrs.List()
 		addrsBytes := make([][]byte, len(addrsList))
@@ -94,11 +101,11 @@ func NewWalletWithOptions(
 			addrsBytes[i] = addr.Bytes()
 		}
 
-		for _, chainID := range chainIDs {
-			// Indexed returns UTXOs that chainID has put in our (P-Chain's) shared memory
-			// for us to import. These were exported from chainID to P-Chain.
+		for _, sourceChainID := range importSourceChainIDs {
+			// Indexed returns UTXOs that sourceChainID has put in our (P-Chain's) shared memory
+			// for us to import. These were exported from sourceChainID to P-Chain.
 			atomicUTXOs, _, _, err := sm.Indexed(
-				chainID, // The source chain we're importing from
+				sourceChainID, // The source chain we're importing from
 				addrsBytes,
 				nil,
 				nil,
@@ -119,7 +126,7 @@ func NewWalletWithOptions(
 
 				require.NoError(utxos.AddUTXO(
 					context.Background(),
-					chainID,
+					sourceChainID,
 					constants.PlatformChainID,
 					&utxo,
 				))
@@ -127,11 +134,12 @@ func NewWalletWithOptions(
 		}
 	}
 
-	owners := make(map[ids.ID]fx.Owner, len(netIDs)+len(validationIDs))
-	for _, netID := range netIDs {
-		owner, err := state.GetNetOwner(netID)
+	// Build owners map for networks we own and validators we control
+	owners := make(map[ids.ID]fx.Owner, len(ownedNetworkIDs)+len(validationIDs))
+	for _, networkID := range ownedNetworkIDs {
+		owner, err := state.GetNetOwner(networkID)
 		require.NoError(err)
-		owners[netID] = owner
+		owners[networkID] = owner
 	}
 	for _, validationID := range validationIDs {
 		l1Validator, err := state.GetL1Validator(validationID)
@@ -150,7 +158,7 @@ func NewWalletWithOptions(
 		common.NewChainUTXOs(constants.PlatformChainID, utxos),
 		owners,
 	)
-	builderContext := newContext(ctx, ctx.NetworkID, ctx.XAssetID, wCfg.Config, wCfg.InternalCfg, state.GetTimestamp())
+	builderContext := newContext(rt, rt.NetworkID, rt.UTXOAssetID, wCfg.Config, wCfg.InternalCfg, state.GetTimestamp())
 	kcAdapter := &keychainAdapter{kc: kc}
 	return wallet.New(
 		&client{

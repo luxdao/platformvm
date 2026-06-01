@@ -1,11 +1,11 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package block
 
 import (
-	"github.com/luxfi/crypto/hash"
 	"github.com/luxfi/ids"
+	hash "github.com/luxfi/crypto/hash"
 )
 
 // CommonBlock contains fields and methods common to all blocks in this VM.

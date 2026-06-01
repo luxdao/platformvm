@@ -1,4 +1,4 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txstest
@@ -6,26 +6,26 @@ package txstest
 import (
 	"time"
 
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/ids"
-	"github.com/luxfi/platformvm/config"
-	"github.com/luxfi/platformvm/txs/fee"
-	"github.com/luxfi/sdk/wallet/chain/p/builder"
-	"github.com/luxfi/vm/components/gas"
+	"github.com/luxfi/node/vms/components/gas"
+	"github.com/luxfi/node/vms/platformvm/config"
+	"github.com/luxfi/node/vms/platformvm/txs/fee"
+	"github.com/luxfi/node/wallet/chain/p/builder"
 )
 
 func newContext(
-	ctx *consensusctx.Context,
+	rt *runtime.Runtime,
 	networkID uint32,
-	luxAssetID ids.ID,
+	utxoAssetID ids.ID,
 	cfg *config.Config,
 	internalCfg *config.Internal,
 	timestamp time.Time,
 ) *builder.Context {
 	builderContext := &builder.Context{
 		NetworkID: networkID,
-		ChainID:   ctx.ChainID,
-		XAssetID:  luxAssetID,
+		ChainID:   rt.ChainID,
+		UTXOAssetID:  utxoAssetID,
 	}
 
 	// For test purposes, populate the fee configuration

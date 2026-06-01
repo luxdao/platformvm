@@ -1,26 +1,26 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
 package txs
 
 import (
-	consensusctx "github.com/luxfi/consensus/context"
+	"github.com/luxfi/runtime"
 	"github.com/luxfi/ids"
 	"github.com/luxfi/math/set"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/secp256k1fx"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
-// ContextInitializable defines the interface for initializing context
-type ContextInitializable interface {
-	InitCtx(ctx *consensusctx.Context)
+// RuntimeInitializable defines the interface for initializing context
+type RuntimeInitializable interface {
+	InitRuntime(rt *runtime.Runtime)
 }
 
 // UnsignedTx is an unsigned transaction
 type UnsignedTx interface {
-	// TODO: Remove this initialization pattern from both the platformvm and the
-	// avm.
-	ContextInitializable
+	// RuntimeInitializable is required for both platformvm and exchangevm
+	// transaction types to share initialization logic.
+	RuntimeInitializable
 	secp256k1fx.UnsignedTx
 	SetBytes(unsignedBytes []byte)
 
@@ -30,7 +30,7 @@ type UnsignedTx interface {
 	Outputs() []*lux.TransferableOutput
 
 	// Attempts to verify this transaction without any provided state.
-	SyntacticVerify(ctx *consensusctx.Context) error
+	SyntacticVerify(rt *runtime.Runtime) error
 
 	// Visit calls [visitor] with this transaction's concrete type
 	Visit(visitor Visitor) error

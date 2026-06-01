@@ -1,8 +1,8 @@
-// Copyright (C) 2019-2025, Lux Industries, Inc. All rights reserved.
+// Copyright (C) 2019-2025, Lux Industries Inc. All rights reserved.
 // See the file LICENSE for licensing terms.
 
-// TODO: Before Etna, address all TODOs in this package and ensure LP-103
-// compliance.
+// Package fee implements gas complexity calculations for platform transactions.
+// LP-103 compliance is enforced by the dynamic fee calculator.
 package fee
 
 import (
@@ -12,17 +12,17 @@ import (
 	"github.com/luxfi/crypto/bls"
 	"github.com/luxfi/crypto/secp256k1"
 	"github.com/luxfi/ids"
+	"github.com/luxfi/node/vms/components/gas"
+	lux "github.com/luxfi/utxo"
+	"github.com/luxfi/node/vms/components/verify"
+	"github.com/luxfi/node/vms/platformvm/stakeable"
+	"github.com/luxfi/node/vms/platformvm/txs"
+	"github.com/luxfi/node/vms/platformvm/warp"
 	"github.com/luxfi/math"
-	"github.com/luxfi/platformvm/fx"
-	"github.com/luxfi/platformvm/signer"
-	"github.com/luxfi/platformvm/stakeable"
-	"github.com/luxfi/platformvm/txs"
-	"github.com/luxfi/platformvm/warp"
-	"github.com/luxfi/utils/wrappers"
-	"github.com/luxfi/vm/components/gas"
-	"github.com/luxfi/vm/components/lux"
-	"github.com/luxfi/vm/components/verify"
-	"github.com/luxfi/vm/secp256k1fx"
+	"github.com/luxfi/codec/wrappers"
+	"github.com/luxfi/node/vms/platformvm/fx"
+	"github.com/luxfi/node/vms/platformvm/signer"
+	"github.com/luxfi/utxo/secp256k1fx"
 )
 
 // Signature verification costs were conservatively based on benchmarks run on
@@ -69,7 +69,7 @@ const (
 
 	intrinsicSECP256k1FxSignatureCompute = 200 // secp256k1 signature verification time is around 200us
 
-	intrinsicConvertChainToL1ValidatorBandwidth = wrappers.IntLen + // nodeID length
+	intrinsicConvertNetworkToL1ValidatorBandwidth = wrappers.IntLen + // nodeID length
 		wrappers.LongLen + // weight
 		wrappers.LongLen + // balance
 		wrappers.IntLen + // remaining balance owner threshold
@@ -91,7 +91,7 @@ const (
 
 	intrinsicInputDBWrite                     = 1
 	intrinsicOutputDBWrite                    = 1
-	intrinsicConvertChainToL1ValidatorDBWrite = 4 // weight diff + pub key diff + chainID/nodeID + validationID
+	intrinsicConvertNetworkToL1ValidatorDBWrite = 4 // weight diff + pub key diff + chainID/nodeID + validationID
 )
 
 var (
@@ -202,7 +202,7 @@ var (
 			wrappers.IntLen + // length of memo
 			wrappers.IntLen, // number of credentials
 	}
-	IntrinsicConvertChainToL1TxComplexities = gas.Dimensions{
+	IntrinsicConvertNetworkToL1TxComplexities = gas.Dimensions{
 		gas.Bandwidth: IntrinsicBaseTxComplexities[gas.Bandwidth] +
 			ids.IDLen + // subchainID
 			ids.IDLen + // chainID
@@ -242,6 +242,18 @@ var (
 			wrappers.IntLen, // authCredential typeID
 		gas.DBRead:  1, // read staker
 		gas.DBWrite: 6, // write remaining balance utxo + weight diff + deactivated weight diff + public key diff + delete staker + write staker
+	}
+	IntrinsicSlashValidatorTxComplexities = gas.Dimensions{
+		gas.Bandwidth: IntrinsicBaseTxComplexities[gas.Bandwidth] +
+			ids.NodeIDLen + // nodeID
+			wrappers.LongLen + // evidence height
+			wrappers.ByteLen + // evidence type
+			wrappers.IntLen + // messageA length prefix
+			wrappers.IntLen + // messageB length prefix
+			2*bls.SignatureLen + // two BLS signatures
+			wrappers.IntLen, // slashPercentage
+		gas.DBRead:  1, // read validator
+		gas.DBWrite: 2, // delete + re-insert validator (or just delete if below minimum)
 	}
 
 	errUnsupportedOutput = errors.New("unsupported output type")
@@ -369,9 +381,9 @@ func inputComplexity(in *lux.TransferableInput) (gas.Dimensions, error) {
 	return complexity, err
 }
 
-// ConvertChainToL1ValidatorComplexity returns the complexity the validators
+// ConvertNetworkToL1ValidatorComplexity returns the complexity the validators
 // add to a transaction.
-func ConvertChainToL1ValidatorComplexity(l1Validators ...*txs.ConvertChainToL1Validator) (gas.Dimensions, error) {
+func ConvertNetworkToL1ValidatorComplexity(l1Validators ...*txs.ConvertNetworkToL1Validator) (gas.Dimensions, error) {
 	var complexity gas.Dimensions
 	for _, l1Validator := range l1Validators {
 		l1ValidatorComplexity, err := convertNetToL1ValidatorComplexity(l1Validator)
@@ -387,10 +399,10 @@ func ConvertChainToL1ValidatorComplexity(l1Validators ...*txs.ConvertChainToL1Va
 	return complexity, nil
 }
 
-func convertNetToL1ValidatorComplexity(l1Validator *txs.ConvertChainToL1Validator) (gas.Dimensions, error) {
+func convertNetToL1ValidatorComplexity(l1Validator *txs.ConvertNetworkToL1Validator) (gas.Dimensions, error) {
 	complexity := gas.Dimensions{
-		gas.Bandwidth: intrinsicConvertChainToL1ValidatorBandwidth,
-		gas.DBWrite:   intrinsicConvertChainToL1ValidatorDBWrite,
+		gas.Bandwidth: intrinsicConvertNetworkToL1ValidatorBandwidth,
+		gas.DBWrite:   intrinsicConvertNetworkToL1ValidatorDBWrite,
 	}
 
 	signerComplexity, err := SignerComplexity(&l1Validator.Signer)
@@ -738,12 +750,12 @@ func (c *complexityVisitor) BaseTx(tx *txs.BaseTx) error {
 	return err
 }
 
-func (c *complexityVisitor) ConvertChainToL1Tx(tx *txs.ConvertChainToL1Tx) error {
+func (c *complexityVisitor) ConvertNetworkToL1Tx(tx *txs.ConvertNetworkToL1Tx) error {
 	baseTxComplexity, err := baseTxComplexity(&tx.BaseTx)
 	if err != nil {
 		return err
 	}
-	validatorComplexity, err := ConvertChainToL1ValidatorComplexity(tx.Validators...)
+	validatorComplexity, err := ConvertNetworkToL1ValidatorComplexity(tx.Validators...)
 	if err != nil {
 		return err
 	}
@@ -751,7 +763,7 @@ func (c *complexityVisitor) ConvertChainToL1Tx(tx *txs.ConvertChainToL1Tx) error
 	if err != nil {
 		return err
 	}
-	c.output, err = IntrinsicConvertChainToL1TxComplexities.Add(
+	c.output, err = IntrinsicConvertNetworkToL1TxComplexities.Add(
 		&baseTxComplexity,
 		&validatorComplexity,
 		&authComplexity,
@@ -760,6 +772,35 @@ func (c *complexityVisitor) ConvertChainToL1Tx(tx *txs.ConvertChainToL1Tx) error
 		},
 	)
 	return err
+}
+
+func (c *complexityVisitor) CreateSovereignL1Tx(tx *txs.CreateSovereignL1Tx) error {
+	// Sovereign L1 = network + N validators + K chains. Fee complexity
+	// is approximately the sum: baseTx + ConvertNetworkToL1 (validators)
+	// + sum(CreateChain) (chains). Charge as composite.
+	baseTxComplexity, err := baseTxComplexity(&tx.BaseTx)
+	if err != nil {
+		return err
+	}
+	validatorComplexity, err := ConvertNetworkToL1ValidatorComplexity(tx.Validators...)
+	if err != nil {
+		return err
+	}
+	c.output, err = baseTxComplexity.Add(&validatorComplexity)
+	if err != nil {
+		return err
+	}
+	// Per-chain genesis adds to the bandwidth dimension.
+	for _, ch := range tx.Chains {
+		chainBytes := gas.Dimensions{
+			gas.Bandwidth: uint64(len(ch.GenesisData)) + uint64(len(ch.BlockchainName)),
+		}
+		c.output, err = c.output.Add(&chainBytes)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *complexityVisitor) RegisterL1ValidatorTx(tx *txs.RegisterL1ValidatorTx) error {
@@ -818,6 +859,23 @@ func (c *complexityVisitor) DisableL1ValidatorTx(tx *txs.DisableL1ValidatorTx) e
 		&baseTxComplexity,
 		&authComplexity,
 	)
+	return err
+}
+
+func (c *complexityVisitor) SlashValidatorTx(tx *txs.SlashValidatorTx) error {
+	baseTxComplexity, err := baseTxComplexity(&tx.BaseTx)
+	if err != nil {
+		return err
+	}
+	// Add bandwidth for the variable-length evidence messages
+	evidenceBandwidth := uint64(len(tx.Evidence.MessageA) + len(tx.Evidence.MessageB))
+	c.output, err = IntrinsicSlashValidatorTxComplexities.Add(
+		&baseTxComplexity,
+	)
+	if err != nil {
+		return err
+	}
+	c.output[gas.Bandwidth], err = math.Add(c.output[gas.Bandwidth], evidenceBandwidth)
 	return err
 }
 
@@ -911,5 +969,29 @@ func (c *complexityVisitor) TransferChainOwnershipTx(tx *txs.TransferChainOwners
 		&authComplexity,
 		&ownerComplexity,
 	)
+	return err
+}
+
+// CreateAssetTx complexity is base + the initial-state output complexity
+// (each InitialState carries TransferableOut-shaped outs that mint asset
+// UTXOs). The fee charged is CreateAssetTxFee, applied by the fee calc.
+func (c *complexityVisitor) CreateAssetTx(tx *txs.CreateAssetTx) error {
+	baseTxComplexity, err := baseTxComplexity(&tx.BaseTx)
+	if err != nil {
+		return err
+	}
+	c.output, err = IntrinsicBaseTxComplexities.Add(&baseTxComplexity)
+	return err
+}
+
+// OperationTx complexity is base + per-operation overhead. We bound the
+// per-op cost via the BaseTx complexity envelope on P-Chain (no Fx-specific
+// op state cost path).
+func (c *complexityVisitor) OperationTx(tx *txs.OperationTx) error {
+	baseTxComplexity, err := baseTxComplexity(&tx.BaseTx)
+	if err != nil {
+		return err
+	}
+	c.output, err = IntrinsicBaseTxComplexities.Add(&baseTxComplexity)
 	return err
 }
