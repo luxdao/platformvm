@@ -25,7 +25,6 @@ import (
 	"github.com/luxfi/node/cache/lru"
 	"github.com/luxfi/node/utils/json"
 	"github.com/luxfi/node/version"
-	lux "github.com/luxfi/utxo"
 	"github.com/luxfi/node/vms/platformvm/block"
 	"github.com/luxfi/node/vms/platformvm/config"
 	"github.com/luxfi/node/vms/platformvm/fx"
@@ -38,6 +37,7 @@ import (
 	"github.com/luxfi/runtime"
 	"github.com/luxfi/timer/mockable"
 	"github.com/luxfi/utils"
+	lux "github.com/luxfi/utxo"
 	"github.com/luxfi/utxo/secp256k1fx"
 	validators "github.com/luxfi/validators"
 	"github.com/luxfi/validators/uptime"
@@ -96,12 +96,12 @@ type VM struct {
 	db database.Database
 
 	// Additional fields needed for platformvm
-	log      log.Logger
-	nodeID   ids.NodeID
-	lock     sync.RWMutex
+	log         log.Logger
+	nodeID      ids.NodeID
+	lock        sync.RWMutex
 	utxoAssetID ids.ID
-	chainID  ids.ID
-	state state.State
+	chainID     ids.ID
+	state       state.State
 
 	fx            fx.Fx
 	codecRegistry codec.Registry
@@ -226,13 +226,8 @@ func (vm *VM) Initialize(
 	// Initialize utxo.UTXOAssetID from the context
 	utxo.UTXOAssetID = init.Runtime.UTXOAssetID
 
-	// Initialize vm.utxoAssetID for GetStakingAssetID API
-	// Use LUXAssetID if set, otherwise fall back to UTXOAssetID
-	if init.Runtime.UTXOAssetID != ids.Empty {
-		vm.utxoAssetID = init.Runtime.UTXOAssetID
-	} else {
-		vm.utxoAssetID = init.Runtime.UTXOAssetID
-	}
+	// Initialize vm.utxoAssetID for the GetStakingAssetID API.
+	vm.utxoAssetID = init.Runtime.UTXOAssetID
 
 	// Get the current database from the DBManager
 	// Since DBManager is now an interface{}, we need to handle it differently
