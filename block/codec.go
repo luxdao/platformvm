@@ -6,9 +6,9 @@ package block
 import (
 	"errors"
 
-	"github.com/luxfi/node/vms/pcodecs"
-	"github.com/luxfi/node/vms/platformvm/block/v0"
-	"github.com/luxfi/node/vms/platformvm/txs"
+	"lux.network/platformvm/internal/pcodecs"
+	"lux.network/platformvm/block/v0"
+	"lux.network/node/vms/platformvm/txs"
 )
 
 const (

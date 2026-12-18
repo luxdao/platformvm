@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/luxfi/formatting"
+	"lux.network/formatting"
 )
 
 // RTKeyLen is the length of Corona public keys (ML-DSA-65 public key)

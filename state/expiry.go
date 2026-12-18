@@ -9,10 +9,10 @@ import (
 
 	"github.com/google/btree"
 
-	"github.com/luxfi/database"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/utils"
-	"github.com/luxfi/container/iterator"
+	"lux.network/database"
+	"lux.network/ids"
+	"lux.network/utils"
+	"lux.network/container/iterator"
 )
 
 // expiryEntry = [timestamp] + [validationID]

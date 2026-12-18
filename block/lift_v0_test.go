@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	hash "github.com/luxfi/crypto/hash"
-	"github.com/luxfi/node/vms/platformvm/block/v0"
-	"github.com/luxfi/node/vms/platformvm/txs"
+	hash "lux.network/crypto/hash"
+	"lux.network/platformvm/block/v0"
+	"lux.network/node/vms/platformvm/txs"
 )
 
 // TestParseV0ApricotProposalBlock asserts that a hand-encoded

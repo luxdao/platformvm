@@ -7,13 +7,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/luxfi/metric"
+	"lux.network/metric"
 
-	"github.com/luxfi/ids"
-	utilmetric "github.com/luxfi/node/utils/metric"
-	"github.com/luxfi/codec/wrappers"
-	"github.com/luxfi/node/vms/components/gas"
-	"github.com/luxfi/node/vms/platformvm/block"
+	"lux.network/ids"
+	utilmetric "lux.network/node/utils/metric"
+	"lux.network/codec/wrappers"
+	"lux.network/node/vms/components/gas"
+	"lux.network/node/vms/platformvm/block"
 )
 
 const (

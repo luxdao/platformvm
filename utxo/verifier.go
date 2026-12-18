@@ -6,15 +6,15 @@ package utxo
 import (
 	"fmt"
 
-	"github.com/luxfi/ids"
-	lux "github.com/luxfi/utxo"
-	"github.com/luxfi/node/vms/components/verify"
-	"github.com/luxfi/node/vms/platformvm/stakeable"
-	"github.com/luxfi/node/vms/platformvm/txs"
-	"github.com/luxfi/timer/mockable"
-	hash "github.com/luxfi/crypto/hash"
-	"github.com/luxfi/math"
-	"github.com/luxfi/node/vms/platformvm/fx"
+	"lux.network/ids"
+	lux "lux.network/utxo"
+	"lux.network/node/vms/components/verify"
+	"lux.network/node/vms/platformvm/stakeable"
+	"lux.network/node/vms/platformvm/txs"
+	"lux.network/timer/mockable"
+	hash "lux.network/crypto/hash"
+	"lux.network/math"
+	"lux.network/node/vms/platformvm/fx"
 )
 
 var _ Verifier = (*verifier)(nil)

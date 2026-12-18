@@ -22,12 +22,12 @@
 package v0
 
 import (
-	"github.com/luxfi/codec/linearcodec"
-	"github.com/luxfi/codec/wrappers"
-	"github.com/luxfi/node/vms/platformvm/stakeable"
-	"github.com/luxfi/node/vms/platformvm/signer"
-	"github.com/luxfi/node/vms/platformvm/txs"
-	"github.com/luxfi/utxo/secp256k1fx"
+	"lux.network/codec/linearcodec"
+	"lux.network/codec/wrappers"
+	"lux.network/node/vms/platformvm/stakeable"
+	"lux.network/node/vms/platformvm/signer"
+	"lux.network/node/vms/platformvm/txs"
+	"lux.network/utxo/secp256k1fx"
 )
 
 // CodecVersion is the wire-version prefix for the v1.23.x layout.

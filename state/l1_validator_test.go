@@ -9,15 +9,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/database"
-	"github.com/luxfi/database/memdb"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/cache"
-	"github.com/luxfi/node/cache/lru"
-	"github.com/luxfi/node/vms/platformvm/block"
-	"github.com/luxfi/utils"
-	"github.com/luxfi/container/maybe"
+	"lux.network/crypto/bls"
+	"lux.network/database"
+	"lux.network/database/memdb"
+	"lux.network/ids"
+	"lux.network/node/cache"
+	"lux.network/node/cache/lru"
+	"lux.network/node/vms/platformvm/block"
+	"lux.network/utils"
+	"lux.network/container/maybe"
 )
 
 func TestL1Validator_Compare(t *testing.T) {

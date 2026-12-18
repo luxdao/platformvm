@@ -6,8 +6,8 @@ package state
 import (
 	"sync"
 
-	"github.com/luxfi/log"
-	"github.com/luxfi/node/vms/pcodecs"
+	"lux.network/log"
+	"lux.network/platformvm/internal/pcodecs"
 )
 
 // probe is a flat struct chosen so its codec walk is the empty walk

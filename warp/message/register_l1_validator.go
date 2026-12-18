@@ -7,13 +7,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luxfi/constants"
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/vms/components/verify"
-	"github.com/luxfi/crypto/hash"
-	"github.com/luxfi/utxo/secp256k1fx"
-	"github.com/luxfi/vm/types"
+	"lux.network/constants"
+	"lux.network/crypto/bls"
+	"lux.network/ids"
+	"lux.network/node/vms/components/verify"
+	"lux.network/crypto/hash"
+	"lux.network/utxo/secp256k1fx"
+	"lux.network/vm/types"
 )
 
 var (

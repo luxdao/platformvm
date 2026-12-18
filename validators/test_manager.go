@@ -6,9 +6,9 @@ package validators
 import (
 	"context"
 
-	consensusset "github.com/luxfi/consensus/utils/set"
-	validators "github.com/luxfi/validators"
-	"github.com/luxfi/ids"
+	consensusset "lux.network/consensus/utils/set"
+	validators "lux.network/validators"
+	"lux.network/ids"
 )
 
 var TestManager Manager = testManager{}

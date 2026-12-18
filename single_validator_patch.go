@@ -5,7 +5,7 @@
 
 package platformvm
 
-import "github.com/luxfi/node/vms/platformvm/config"
+import "lux.network/node/vms/platformvm/config"
 
 // EnableSingleValidatorMode allows Platform VM to run with a single validator
 func init() {

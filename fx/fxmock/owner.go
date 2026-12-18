@@ -12,8 +12,8 @@ package fxmock
 import (
 	reflect "reflect"
 
-	"github.com/luxfi/runtime"
-	verify "github.com/luxfi/node/vms/components/verify"
+	"lux.network/runtime"
+	verify "lux.network/node/vms/components/verify"
 	gomock "go.uber.org/mock/gomock"
 )
 

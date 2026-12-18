@@ -9,16 +9,16 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/constants"
-	"github.com/luxfi/crypto/secp256k1"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/upgrade"
-	lux "github.com/luxfi/utxo"
-	"github.com/luxfi/node/vms/platformvm/reward"
-	"github.com/luxfi/node/vms/platformvm/txs"
-	"github.com/luxfi/utxo/secp256k1fx"
+	"lux.network/constants"
+	"lux.network/crypto/secp256k1"
+	"lux.network/ids"
+	"lux.network/node/upgrade"
+	lux "lux.network/utxo"
+	"lux.network/node/vms/platformvm/reward"
+	"lux.network/node/vms/platformvm/txs"
+	"lux.network/utxo/secp256k1fx"
 
-	platformvmgenesis "github.com/luxfi/node/vms/platformvm/genesis"
+	platformvmgenesis "lux.network/node/vms/platformvm/genesis"
 )
 
 const (

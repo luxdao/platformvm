@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/luxfi/node/vms/components/gas"
-	"github.com/luxfi/node/vms/platformvm/config"
-	"github.com/luxfi/timer/mockable"
-	"github.com/luxfi/container/iterator"
-	"github.com/luxfi/math"
+	"lux.network/node/vms/components/gas"
+	"lux.network/node/vms/platformvm/config"
+	"lux.network/timer/mockable"
+	"lux.network/container/iterator"
+	"lux.network/math"
 
-	txfee "github.com/luxfi/node/vms/platformvm/txs/fee"
-	validatorfee "github.com/luxfi/node/vms/platformvm/validators/fee"
+	txfee "lux.network/node/vms/platformvm/txs/fee"
+	validatorfee "lux.network/node/vms/platformvm/validators/fee"
 )
 
 func NextBlockTime(

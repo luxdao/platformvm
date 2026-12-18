@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/node/vms/components/gas"
-	"github.com/luxfi/node/vms/pcodecs"
-	"github.com/luxfi/node/vms/platformvm/block"
+	"lux.network/node/vms/components/gas"
+	"lux.network/platformvm/internal/pcodecs"
+	"lux.network/node/vms/platformvm/block"
 )
 
 // TestMultiVersionUnmarshalAcceptsBothVersions documents that the

@@ -12,10 +12,9 @@ import (
 	"math/big"
 
 	"github.com/cloudflare/circl/kem/mlkem/mlkem768"
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/crypto/threshold"
-	_ "github.com/luxfi/crypto/threshold/bls" // Register BLS threshold scheme
-	"github.com/luxfi/math/set"
+	"lux.network/crypto/bls"
+	"lux.network/crypto/threshold"
+	"lux.network/math/set"
 )
 
 var (
@@ -774,7 +773,7 @@ func VerifyCoronaSignature(publicKey []byte, message []byte, signature []byte) b
 	// Get the Corona threshold scheme
 	if !threshold.HasScheme(threshold.SchemeCorona) {
 		// Corona scheme must be registered for production use
-		// This should be done via: import _ "github.com/luxfi/crypto/threshold/corona"
+		// This should be done via: import _ "lux.network/crypto/threshold/corona"
 		return false
 	}
 

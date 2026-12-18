@@ -4,8 +4,8 @@
 package block
 
 import (
-	"github.com/luxfi/ids"
-	hash "github.com/luxfi/crypto/hash"
+	"lux.network/ids"
+	hash "lux.network/crypto/hash"
 )
 
 // CommonBlock contains fields and methods common to all blocks in this VM.

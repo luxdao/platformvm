@@ -4,8 +4,8 @@
 package warp
 
 import (
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/accel"
+	"lux.network/crypto/bls"
+	"lux.network/accel"
 )
 
 // BatchVerifyBLSSignatures verifies multiple BLS signatures using GPU acceleration

@@ -7,8 +7,8 @@ import (
 	"errors"
 	"math"
 
-	"github.com/luxfi/codec"
-	"github.com/luxfi/codec/linearcodec"
+	"lux.network/codec"
+	"lux.network/codec/linearcodec"
 )
 
 const (

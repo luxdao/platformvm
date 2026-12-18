@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/vms/platformvm/txs"
-	"github.com/luxfi/container/iterator"
+	"lux.network/ids"
+	"lux.network/node/vms/platformvm/txs"
+	"lux.network/container/iterator"
 )
 
 func TestStakerDiffIterator(t *testing.T) {

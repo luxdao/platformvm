@@ -6,10 +6,10 @@ package validatorstest
 import (
 	"context"
 
-	"github.com/luxfi/ids"
+	"lux.network/ids"
 
-	consensusvalidators "github.com/luxfi/validators"
-	vmvalidators "github.com/luxfi/node/vms/platformvm/validators"
+	consensusvalidators "lux.network/validators"
+	vmvalidators "lux.network/node/vms/platformvm/validators"
 )
 
 var Manager vmvalidators.Manager = manager{}

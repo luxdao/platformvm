@@ -12,10 +12,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/constants"
-	"github.com/luxfi/node/vms/platformvm/genesis/genesistest"
+	"lux.network/constants"
+	"lux.network/node/vms/platformvm/genesis/genesistest"
 
-	pchainapi "github.com/luxfi/node/vms/platformvm/api"
+	pchainapi "lux.network/node/vms/platformvm/api"
 )
 
 // TestGetAllValidatorsAt tests the GetAllValidatorsAt RPC endpoint

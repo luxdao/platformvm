@@ -6,9 +6,9 @@ package payload
 import (
 	"errors"
 
-	"github.com/luxfi/codec"
-	"github.com/luxfi/codec/linearcodec"
-	"github.com/luxfi/constants"
+	"lux.network/codec"
+	"lux.network/codec/linearcodec"
+	"lux.network/constants"
 )
 
 const (

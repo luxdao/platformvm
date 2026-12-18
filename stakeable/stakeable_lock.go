@@ -6,8 +6,8 @@ package stakeable
 import (
 	"errors"
 
-	lux "github.com/luxfi/utxo"
-	"github.com/luxfi/runtime"
+	lux "lux.network/utxo"
+	"lux.network/runtime"
 )
 
 var (

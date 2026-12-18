@@ -7,7 +7,7 @@ import (
 	"errors"
 	"math"
 
-	"github.com/luxfi/node/utils/json"
+	"lux.network/node/utils/json"
 )
 
 type Height json.Uint64

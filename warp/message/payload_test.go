@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/codec"
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/ids"
+	"lux.network/codec"
+	"lux.network/crypto/bls"
+	"lux.network/ids"
 )
 
 func TestParse(t *testing.T) {

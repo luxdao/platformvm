@@ -4,13 +4,13 @@
 package block
 
 import (
-	"github.com/luxfi/runtime"
+	"lux.network/runtime"
 
 	"fmt"
 	"time"
 
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/vms/platformvm/txs"
+	"lux.network/ids"
+	"lux.network/node/vms/platformvm/txs"
 )
 
 // RuntimeInitializable defines the interface for initializing context

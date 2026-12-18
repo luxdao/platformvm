@@ -4,8 +4,8 @@
 package v0
 
 import (
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/vms/platformvm/txs"
+	"lux.network/ids"
+	"lux.network/node/vms/platformvm/txs"
 )
 
 // Block is the v0-decoder-side counterpart of block.Block. It is

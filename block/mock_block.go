@@ -12,9 +12,9 @@ package block
 import (
 	reflect "reflect"
 
-	"github.com/luxfi/runtime"
-	ids "github.com/luxfi/ids"
-	txs "github.com/luxfi/node/vms/platformvm/txs"
+	"lux.network/runtime"
+	ids "lux.network/ids"
+	txs "lux.network/node/vms/platformvm/txs"
 	gomock "go.uber.org/mock/gomock"
 )
 

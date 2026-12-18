@@ -6,12 +6,12 @@ package state
 import (
 	"time"
 
-	"github.com/luxfi/codec"
-	"github.com/luxfi/constants"
-	"github.com/luxfi/database"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/math/set"
-	"github.com/luxfi/codec/wrappers"
+	"lux.network/codec"
+	"lux.network/constants"
+	"lux.network/database"
+	"lux.network/ids"
+	"lux.network/math/set"
+	"lux.network/codec/wrappers"
 )
 
 // preDelegateeRewardSize is the size of codec marshalling

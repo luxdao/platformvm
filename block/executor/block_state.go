@@ -6,12 +6,12 @@ package executor
 import (
 	"time"
 
-	"github.com/luxfi/ids"
-	"github.com/luxfi/math/set"
-	"github.com/luxfi/vm/chains/atomic"
-	"github.com/luxfi/node/vms/platformvm/block"
-	"github.com/luxfi/node/vms/platformvm/metrics"
-	"github.com/luxfi/node/vms/platformvm/state"
+	"lux.network/ids"
+	"lux.network/math/set"
+	"lux.network/vm/chains/atomic"
+	"lux.network/node/vms/platformvm/block"
+	"lux.network/node/vms/platformvm/metrics"
+	"lux.network/node/vms/platformvm/state"
 )
 
 type proposalBlockState struct {

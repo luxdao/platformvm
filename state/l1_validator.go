@@ -10,16 +10,16 @@ import (
 
 	"github.com/google/btree"
 
-	validators "github.com/luxfi/validators"
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/database"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/cache"
-	"github.com/luxfi/node/vms/platformvm/block"
-	"github.com/luxfi/utils"
-	"github.com/luxfi/container/iterator"
-	"github.com/luxfi/math"
-	"github.com/luxfi/container/maybe"
+	validators "lux.network/validators"
+	"lux.network/crypto/bls"
+	"lux.network/database"
+	"lux.network/ids"
+	"lux.network/node/cache"
+	"lux.network/node/vms/platformvm/block"
+	"lux.network/utils"
+	"lux.network/container/iterator"
+	"lux.network/math"
+	"lux.network/container/maybe"
 )
 
 var (

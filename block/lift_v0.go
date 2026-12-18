@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"time"
 
-	hash "github.com/luxfi/crypto/hash"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/runtime"
-	"github.com/luxfi/node/vms/platformvm/block/v0"
-	"github.com/luxfi/node/vms/platformvm/txs"
+	hash "lux.network/crypto/hash"
+	"lux.network/ids"
+	"lux.network/runtime"
+	"lux.network/platformvm/block/v0"
+	"lux.network/node/vms/platformvm/txs"
 )
 
 // errLegacyAtomicBlock is returned when v0 decoding produces an

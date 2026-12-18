@@ -8,16 +8,16 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luxfi/address"
-	"github.com/luxfi/ids"
-	lux "github.com/luxfi/utxo"
-	"github.com/luxfi/node/vms/platformvm/stakeable"
-	"github.com/luxfi/node/vms/platformvm/txs"
-	"github.com/luxfi/node/vms/platformvm/txs/txheap"
-	"github.com/luxfi/utils"
-	"github.com/luxfi/math"
-	"github.com/luxfi/node/vms/platformvm/signer"
-	"github.com/luxfi/utxo/secp256k1fx"
+	"lux.network/address"
+	"lux.network/ids"
+	lux "lux.network/utxo"
+	"lux.network/node/vms/platformvm/stakeable"
+	"lux.network/node/vms/platformvm/txs"
+	"lux.network/node/vms/platformvm/txs/txheap"
+	"lux.network/utils"
+	"lux.network/math"
+	"lux.network/node/vms/platformvm/signer"
+	"lux.network/utxo/secp256k1fx"
 )
 
 // Note that since a Lux network has exactly one Platform Chain,

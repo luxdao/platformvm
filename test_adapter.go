@@ -6,10 +6,10 @@ package platformvm
 import (
 	"context"
 
-	"github.com/luxfi/ids"
-	"github.com/luxfi/math/set"
-	"github.com/luxfi/p2p"
-	"github.com/luxfi/warp"
+	"lux.network/ids"
+	"lux.network/math/set"
+	"lux.network/p2p"
+	"lux.network/warp"
 )
 
 // TestSender is a test implementation of warp.Sender (p2p.Sender) for platformvm tests

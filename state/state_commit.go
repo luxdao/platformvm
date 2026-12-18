@@ -8,20 +8,20 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/luxfi/constants"
-	"github.com/luxfi/database"
-	hash "github.com/luxfi/crypto/hash"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/log"
-	"github.com/luxfi/node/upgrade"
-	"github.com/luxfi/node/vms/components/gas"
-	lux "github.com/luxfi/utxo"
-	"github.com/luxfi/node/vms/platformvm/block"
-	"github.com/luxfi/node/vms/platformvm/genesis"
-	"github.com/luxfi/node/vms/platformvm/status"
-	"github.com/luxfi/node/vms/platformvm/txs"
+	"lux.network/constants"
+	"lux.network/database"
+	hash "lux.network/crypto/hash"
+	"lux.network/ids"
+	"lux.network/log"
+	"lux.network/node/upgrade"
+	"lux.network/node/vms/components/gas"
+	lux "lux.network/utxo"
+	"lux.network/node/vms/platformvm/block"
+	"lux.network/node/vms/platformvm/genesis"
+	"lux.network/node/vms/platformvm/status"
+	"lux.network/node/vms/platformvm/txs"
 
-	safemath "github.com/luxfi/math"
+	safemath "lux.network/math"
 )
 
 func (s *state) Commit() error {

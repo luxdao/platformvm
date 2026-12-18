@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/node/vms/platformvm/txs"
+	"lux.network/node/vms/platformvm/txs"
 )
 
 // TestParseAcceptsV0CachedGenesis is the regression guard for the

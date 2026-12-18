@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/luxfi/ids"
-	"github.com/luxfi/validators/uptime"
+	"lux.network/ids"
+	"lux.network/validators/uptime"
 )
 
 // uptimeTracker implements uptime.Calculator by tracking peer connections

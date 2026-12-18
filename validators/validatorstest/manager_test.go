@@ -6,7 +6,7 @@ package validatorstest
 import (
 	"testing"
 
-	vmvalidators "github.com/luxfi/node/vms/platformvm/validators"
+	vmvalidators "lux.network/node/vms/platformvm/validators"
 )
 
 // TestManagerImplementsInterface verifies that the test manager

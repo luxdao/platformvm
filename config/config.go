@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/luxfi/constants"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/math/set"
-	"github.com/luxfi/node/chains"
+	"lux.network/constants"
+	"lux.network/ids"
+	"lux.network/math/set"
+	"lux.network/node/chains"
 )
 
 var Default = Config{

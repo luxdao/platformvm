@@ -13,10 +13,10 @@ import (
 	"context"
 
 	"go.uber.org/mock/gomock"
-	"github.com/luxfi/runtime"
+	"lux.network/runtime"
 	reflect "reflect"
 
-	verify "github.com/luxfi/node/vms/components/verify"
+	verify "lux.network/node/vms/components/verify"
 )
 
 // MockFx is a mock of Fx interface.

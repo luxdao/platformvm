@@ -11,10 +11,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/ids"
-	apitypes "github.com/luxfi/api/types"
-	"github.com/luxfi/node/cache/lru"
-	"github.com/luxfi/utils"
+	"lux.network/ids"
+	apitypes "lux.network/api/types"
+	"lux.network/node/cache/lru"
+	"lux.network/utils"
 )
 
 // TestLazyHandlerWrapper tests that the lazy handler wrapper properly delays

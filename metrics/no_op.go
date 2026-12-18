@@ -9,7 +9,7 @@ import (
 
 	"github.com/gorilla/rpc/v2"
 
-	"github.com/luxfi/ids"
+	"lux.network/ids"
 )
 
 var Noop Metrics = noopMetrics{}

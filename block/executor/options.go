@@ -7,14 +7,14 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luxfi/validators/uptime"
-	"github.com/luxfi/constants"
-	"github.com/luxfi/log"
-	"github.com/luxfi/node/vms/platformvm/block"
-	"github.com/luxfi/node/vms/platformvm/reward"
-	"github.com/luxfi/node/vms/platformvm/state"
-	"github.com/luxfi/node/vms/platformvm/txs"
-	txexecutor "github.com/luxfi/node/vms/platformvm/txs/executor"
+	"lux.network/validators/uptime"
+	"lux.network/constants"
+	"lux.network/log"
+	"lux.network/node/vms/platformvm/block"
+	"lux.network/node/vms/platformvm/reward"
+	"lux.network/node/vms/platformvm/state"
+	"lux.network/node/vms/platformvm/txs"
+	txexecutor "lux.network/node/vms/platformvm/txs/executor"
 )
 
 var (

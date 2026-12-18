@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/luxfi/constants"
+	"lux.network/constants"
 )
 
 var DefaultExecutionConfig = ExecutionConfig{

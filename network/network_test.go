@@ -9,23 +9,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luxfi/metric"
-	"github.com/luxfi/mock/gomock"
+	"lux.network/metric"
+	"lux.network/mock/gomock"
 	"github.com/stretchr/testify/require"
 
-	consensustest "github.com/luxfi/consensus/test/helpers"
-	validators "github.com/luxfi/validators"
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/log"
-	"github.com/luxfi/math/set"
-	lux "github.com/luxfi/utxo"
-	"github.com/luxfi/node/vms/platformvm/config"
-	"github.com/luxfi/node/vms/platformvm/txs"
-	"github.com/luxfi/node/vms/txs/mempool"
-	"github.com/luxfi/warp"
+	consensustest "lux.network/consensus/test/helpers"
+	validators "lux.network/validators"
+	"lux.network/crypto/bls"
+	"lux.network/ids"
+	"lux.network/log"
+	"lux.network/math/set"
+	lux "lux.network/utxo"
+	"lux.network/node/vms/platformvm/config"
+	"lux.network/node/vms/platformvm/txs"
+	"lux.network/node/vms/txs/mempool"
+	"lux.network/warp"
 
-	pmempool "github.com/luxfi/node/vms/platformvm/txs/mempool"
+	pmempool "lux.network/node/vms/platformvm/txs/mempool"
 )
 
 // testSender implements warp.Sender for testing with optional call tracking

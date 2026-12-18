@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
-	validators "github.com/luxfi/validators"
-	"github.com/luxfi/validators/validatorsmock"
-	"github.com/luxfi/constants"
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/math/set"
+	validators "lux.network/validators"
+	"lux.network/validators/validatorsmock"
+	"lux.network/constants"
+	"lux.network/crypto/bls"
+	"lux.network/ids"
+	"lux.network/math/set"
 )
 
 var sourceChainID = ids.GenerateTestID()

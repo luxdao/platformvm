@@ -7,8 +7,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/luxfi/vm/chain"
-	"github.com/luxfi/ids"
+	"lux.network/vm/chain"
+	"lux.network/ids"
 )
 
 // blockAdapter wraps a chain.Block to implement linearblock.Block

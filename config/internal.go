@@ -6,18 +6,18 @@ package config
 import (
 	"time"
 
-	consensusconfig "github.com/luxfi/consensus/config"
-	validators "github.com/luxfi/validators"
-	"github.com/luxfi/validators/uptime"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/math/set"
-	"github.com/luxfi/node/chains"
-	"github.com/luxfi/node/upgrade"
-	"github.com/luxfi/node/vms/components/gas"
-	"github.com/luxfi/node/vms/platformvm/reward"
-	"github.com/luxfi/node/vms/platformvm/txs"
-	"github.com/luxfi/node/vms/platformvm/validators/fee"
-	"github.com/luxfi/node/vms/txs/auth"
+	consensusconfig "lux.network/consensus/config"
+	validators "lux.network/validators"
+	"lux.network/validators/uptime"
+	"lux.network/ids"
+	"lux.network/math/set"
+	"lux.network/node/chains"
+	"lux.network/node/upgrade"
+	"lux.network/node/vms/components/gas"
+	"lux.network/node/vms/platformvm/reward"
+	"lux.network/node/vms/platformvm/txs"
+	"lux.network/node/vms/platformvm/validators/fee"
+	"lux.network/node/vms/txs/auth"
 )
 
 // Internal contains all of the parameters for the PlatformVM that are

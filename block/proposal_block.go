@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/luxfi/runtime"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/vms/platformvm/txs"
+	"lux.network/runtime"
+	"lux.network/ids"
+	"lux.network/node/vms/platformvm/txs"
 )
 
 var _ Block = (*ProposalBlock)(nil)

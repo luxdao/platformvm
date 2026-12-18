@@ -4,8 +4,8 @@
 package genesis
 
 import (
-	"github.com/luxfi/node/vms/platformvm/block"
-	"github.com/luxfi/node/vms/platformvm/txs"
+	"lux.network/node/vms/platformvm/block"
+	"lux.network/node/vms/platformvm/txs"
 )
 
 // CodecVersion is the canonical write version for new P-Chain genesis

@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/btree"
 
-	"github.com/luxfi/database"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/container/iterator"
+	"lux.network/database"
+	"lux.network/ids"
+	"lux.network/container/iterator"
 )
 
 var ErrAddingStakerAfterDeletion = errors.New("attempted to add a staker after deleting it")

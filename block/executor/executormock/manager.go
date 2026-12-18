@@ -12,12 +12,12 @@ package executormock
 import (
 	reflect "reflect"
 
-	block "github.com/luxfi/vm/chain"
-	ids "github.com/luxfi/ids"
-	set "github.com/luxfi/math/set"
-	block0 "github.com/luxfi/node/vms/platformvm/block"
-	state "github.com/luxfi/node/vms/platformvm/state"
-	txs "github.com/luxfi/node/vms/platformvm/txs"
+	block "lux.network/vm/chain"
+	ids "lux.network/ids"
+	set "lux.network/math/set"
+	block0 "lux.network/node/vms/platformvm/block"
+	state "lux.network/node/vms/platformvm/state"
+	txs "lux.network/node/vms/platformvm/txs"
 	gomock "go.uber.org/mock/gomock"
 )
 

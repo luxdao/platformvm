@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/ids"
-	hash "github.com/luxfi/crypto/hash"
-	"github.com/luxfi/vm/types"
+	"lux.network/crypto/bls"
+	"lux.network/ids"
+	hash "lux.network/crypto/hash"
+	"lux.network/vm/types"
 )
 
 func TestChainToL1ConversionID(t *testing.T) {

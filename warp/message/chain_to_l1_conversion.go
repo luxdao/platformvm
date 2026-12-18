@@ -6,10 +6,10 @@ package message
 import (
 	"fmt"
 
-	"github.com/luxfi/crypto/bls"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/crypto/hash"
-	"github.com/luxfi/vm/types"
+	"lux.network/crypto/bls"
+	"lux.network/ids"
+	"lux.network/crypto/hash"
+	"lux.network/vm/types"
 )
 
 type ChainToL1ConversionValidatorData struct {

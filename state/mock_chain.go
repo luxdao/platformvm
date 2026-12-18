@@ -13,13 +13,13 @@ import (
 	reflect "reflect"
 	time "time"
 
-	ids "github.com/luxfi/ids"
-	gas "github.com/luxfi/node/vms/components/gas"
-	lux "github.com/luxfi/utxo"
-	status "github.com/luxfi/node/vms/platformvm/status"
-	txs "github.com/luxfi/node/vms/platformvm/txs"
-	iterator "github.com/luxfi/container/iterator"
-	fx "github.com/luxfi/node/vms/platformvm/fx"
+	ids "lux.network/ids"
+	gas "lux.network/node/vms/components/gas"
+	lux "lux.network/utxo"
+	status "lux.network/node/vms/platformvm/status"
+	txs "lux.network/node/vms/platformvm/txs"
+	iterator "lux.network/container/iterator"
+	fx "lux.network/node/vms/platformvm/fx"
 	gomock "go.uber.org/mock/gomock"
 )
 

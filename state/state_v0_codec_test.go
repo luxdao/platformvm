@@ -10,11 +10,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/luxfi/ids"
+	"lux.network/ids"
 
-	"github.com/luxfi/node/vms/components/gas"
-	"github.com/luxfi/node/vms/pcodecs"
-	"github.com/luxfi/node/vms/platformvm/block"
+	"lux.network/node/vms/components/gas"
+	"lux.network/platformvm/internal/pcodecs"
+	"lux.network/node/vms/platformvm/block"
 )
 
 // TestStateV0FeeStateReadable simulates the exact code path that

@@ -11,13 +11,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/luxfi/geth/common"
-	"github.com/luxfi/geth/ethclient"
+	"lux.network/geth/common"
+	"lux.network/geth/ethclient"
 
-	"github.com/luxfi/database"
-	"github.com/luxfi/ids"
-	"github.com/luxfi/log"
-	"github.com/luxfi/node/config"
+	"lux.network/database"
+	"lux.network/ids"
+	"lux.network/log"
+	"lux.network/node/config"
 )
 
 var (

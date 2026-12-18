@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/luxfi/node/vms/pcodecs"
-	"github.com/luxfi/node/vms/platformvm/block/v0"
+	"lux.network/platformvm/internal/pcodecs"
+	"lux.network/platformvm/block/v0"
 )
 
 // ErrShortBytes is returned when the input is shorter than the 2-byte

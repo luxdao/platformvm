@@ -6,9 +6,9 @@
 package platformvm
 
 import (
-	"github.com/luxfi/ids"
-	"github.com/luxfi/node/vms"
-	"github.com/luxfi/version"
+	"lux.network/ids"
+	"lux.network/node/vms"
+	"lux.network/version"
 )
 
 // SingleValidatorFactory creates a mock Platform VM for single validator mode
